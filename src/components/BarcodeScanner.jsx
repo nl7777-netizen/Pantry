@@ -9,8 +9,16 @@ import Modal from './Modal.jsx'
  */
 export default function BarcodeScanner({ onScan, onClose }) {
   const [error, setError] = useState('')
+  const [manual, setManual] = useState('')
   const scannerRef = useRef(null)
   const doneRef = useRef(false)
+
+  const submitManual = () => {
+    const code = manual.trim()
+    if (!code || doneRef.current) return
+    doneRef.current = true
+    onScan?.(code)
+  }
 
   useEffect(() => {
     const elId = 'pantry-bc-region'
@@ -75,6 +83,20 @@ export default function BarcodeScanner({ onScan, onClose }) {
             </span>
           </div>
         )}
+      </div>
+      {/* Manual entry fallback (camera unavailable / code hard to read) */}
+      <div className="flex items-center gap-2 mt-3">
+        <input
+          className="field"
+          inputMode="numeric"
+          placeholder="…or type the code"
+          value={manual}
+          onChange={(e) => setManual(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submitManual()}
+        />
+        <button className="btn-soft px-3 py-2 text-xs shrink-0" onClick={submitManual} disabled={!manual.trim()}>
+          Use
+        </button>
       </div>
       <p className="text-xs text-ink/50 mt-3 leading-relaxed">
         Works best with good lighting. EAN-13, UPC, Code-128 and QR are supported. After a scan the app

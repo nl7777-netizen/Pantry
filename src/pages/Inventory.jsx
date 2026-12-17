@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Search, Camera, LayoutGrid, List, Columns3, Zap, FolderOpen } from 'lucide-react'
+import { Plus, Search, Camera, LayoutGrid, List, Columns3, Zap, FolderOpen, Receipt, ArrowUpDown } from 'lucide-react'
 import { db } from '../db/db.js'
 import { getSettings, setSettings, uid } from '../db/db.js'
-import { todayStr } from '../utils/freshness.js'
+import { todayStr, freshness } from '../utils/freshness.js'
 import { FoodIcon } from '../data/icons.jsx'
 import { ItemCard, ItemRow } from '../components/Items.jsx'
 import ItemForm from '../components/ItemForm.jsx'
 import SnapFlow from '../components/SnapFlow.jsx'
+import ReceiptFlow from '../components/ReceiptFlow.jsx'
 import { useToast } from '../components/Toast.jsx'
 
 const VIEWS = [
@@ -24,20 +25,46 @@ export default function Inventory() {
   const settings = useLiveQuery(() => getSettings(), [])
   const [view, setView] = useState(settings?.view || 'grid')
   const [zoneId, setZoneId] = useState('all')
+  const [status, setStatus] = useState('all')
+  const [sort, setSort] = useState('recent')
   const [q, setQ] = useState('')
   const [editItem, setEditItem] = useState(null)
   const [showAdd, setShowAdd] = useState(false)
   const [showSnap, setShowSnap] = useState(false)
   const [showBatch, setShowBatch] = useState(false)
+  const [showReceipt, setShowReceipt] = useState(false)
 
   const zoneMap = useMemo(() => Object.fromEntries(zones.map((z) => [z.id, z])), [zones])
 
-  const filtered = items.filter((i) => {
-    if (zoneId !== 'all' && i.zoneId !== zoneId) return false
-    const t = q.trim().toLowerCase()
-    if (t && !i.name.toLowerCase().includes(t)) return false
-    return true
-  })
+  const matchesStatus = (i) => {
+    const low = Number(i.lowStock) > 0 ? Number(i.lowStock) : 1
+    switch (status) {
+      case 'stock': return i.qty > 0
+      case 'low': return i.qty > 0 && i.qty < low
+      case 'out': return i.qty === 0
+      case 'soon': return i.qty > 0 && ['soon', 'expired'].includes(freshness(i).state)
+      default: return true
+    }
+  }
+
+  const filtered = items
+    .filter((i) => {
+      if (zoneId !== 'all' && i.zoneId !== zoneId) return false
+      if (!matchesStatus(i)) return false
+      const t = q.trim().toLowerCase()
+      if (t && !i.name.toLowerCase().includes(t)) return false
+      return true
+    })
+    .sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name)
+      if (sort === 'expiry') {
+        if (!a.expiryDate && !b.expiryDate) return (b.updatedAt || 0) - (a.updatedAt || 0)
+        if (!a.expiryDate) return 1
+        if (!b.expiryDate) return -1
+        return a.expiryDate.localeCompare(b.expiryDate)
+      }
+      return (b.updatedAt || 0) - (a.updatedAt || 0)
+    })
 
   const changeView = async (v) => {
     setView(v)
@@ -56,6 +83,9 @@ export default function Inventory() {
           </button>
           <button className="btn-soft px-3 py-2 text-xs" onClick={() => setShowSnap(true)} title="Snap & Identify">
             <Camera size={15} className="text-terra-500" />
+          </button>
+          <button className="btn-soft px-3 py-2 text-xs" onClick={() => setShowReceipt(true)} title="Scan a receipt">
+            <Receipt size={15} className="text-terra-500" />
           </button>
           <button className="btn-primary px-3.5 py-2" onClick={() => setShowAdd(true)}>
             <Plus size={16} /> Add
@@ -79,6 +109,29 @@ export default function Inventory() {
             {z.name} ({items.filter((i) => i.zoneId === z.id).length})
           </button>
         ))}
+      </div>
+
+      {/* Status filter + sort */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {[
+          { id: 'all', label: 'All' },
+          { id: 'stock', label: 'In stock' },
+          { id: 'low', label: 'Low' },
+          { id: 'out', label: 'Out' },
+          { id: 'soon', label: 'Expiring' },
+        ].map((s) => (
+          <button key={s.id} className={status === s.id ? 'chip-on' : 'chip-off'} onClick={() => setStatus(s.id)}>
+            {s.label}
+          </button>
+        ))}
+        <label className="flex items-center gap-1.5 ml-auto text-xs font-bold text-ink/45">
+          <ArrowUpDown size={13} />
+          <select className="field w-auto py-1.5 text-xs" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="recent">Recently used</option>
+            <option value="name">Name A–Z</option>
+            <option value="expiry">Expiry date</option>
+          </select>
+        </label>
       </div>
 
       {/* View toggle */}
@@ -154,6 +207,7 @@ export default function Inventory() {
       {/* Modals */}
       {showAdd && <ItemForm zones={zones} settings={settings} onSaved={() => setShowAdd(false)} onClose={() => setShowAdd(false)} />}
       {showSnap && <SnapFlow zones={zones} settings={settings} onAdded={() => setShowSnap(false)} onClose={() => setShowSnap(false)} />}
+      {showReceipt && <ReceiptFlow zones={zones} settings={settings} onDone={() => setShowReceipt(false)} onClose={() => setShowReceipt(false)} />}
       {editItem && <ItemForm item={editItem} zones={zones} settings={settings} onSaved={() => setEditItem(null)} onClose={() => setEditItem(null)} />}
       {showBatch && <BatchMode zones={zones} onDone={() => setShowBatch(false)} onClose={() => setShowBatch(false)} />}
     </div>

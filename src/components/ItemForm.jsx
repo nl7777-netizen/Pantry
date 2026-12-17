@@ -233,7 +233,18 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
         <div className="flex-1 min-w-0">
           <label className="text-xs font-bold text-ink/50">
             Display name
-            <input className="field mt-1" value={form.name} onChange={(e) => applyName(e.target.value)} placeholder="e.g. Chicken breast" />
+            <input
+              className="field mt-1"
+              value={form.name}
+              onChange={(e) => applyName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  save()
+                }
+              }}
+              placeholder="e.g. Chicken breast"
+            />
           </label>
         </div>
       </div>
