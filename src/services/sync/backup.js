@@ -2,12 +2,13 @@
 import { db, pruneTombstones, getSettings, setSettings } from '../../db/db.js'
 
 export async function buildExport() {
-  const [zones, shelves, catalog, items, shopping, tombstones] = await Promise.all([
+  const [zones, shelves, catalog, items, shopping, receipts, tombstones] = await Promise.all([
     db.zones.toArray(),
     db.shelves.toArray(),
     db.catalog.toArray(),
     db.items.toArray(),
     db.shopping.toArray(),
+    db.receipts.toArray(),
     db.tombstones.toArray(),
   ])
   const settings = await getSettings()
@@ -15,7 +16,7 @@ export async function buildExport() {
     v: 1,
     app: 'pantry',
     at: Date.now(),
-    data: { zones, shelves, catalog, items, shopping, tombstones },
+    data: { zones, shelves, catalog, items, shopping, receipts, tombstones },
     settings,
   }
 }
@@ -50,13 +51,14 @@ export async function importBackup(file, { merge = true } = {}) {
   const state = validate(JSON.parse(text))
   const d = state.data
 
-  await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.tombstones], async () => {
+  await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.receipts, db.tombstones], async () => {
     if (!merge) {
       await db.zones.clear()
       await db.shelves.clear()
       await db.catalog.clear()
       await db.items.clear()
       await db.shopping.clear()
+      await db.receipts.clear()
       await db.tombstones.clear()
     } else {
       const keep = async (coll, rows) => {
@@ -74,6 +76,7 @@ export async function importBackup(file, { merge = true } = {}) {
       await keep('catalog', d.catalog || [])
       await keep('items', d.items || [])
       await keep('shopping', d.shopping || [])
+      await keep('receipts', d.receipts || [])
       await keep('tombstones', d.tombstones || [])
     }
     await pruneTombstones()

@@ -1,11 +1,14 @@
 import React, { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Check, ShoppingCart, Trash2, Sparkles, PackageCheck } from 'lucide-react'
-import { db, uid } from '../db/db.js'
+import { Plus, Check, ShoppingCart, Trash2, Sparkles, PackageCheck, Receipt, PackagePlus, Camera } from 'lucide-react'
+import { db, uid, getSettings } from '../db/db.js'
 import { AISLE_BY_CATEGORY, FoodIcon } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
-import { restockPurchased, ensureShoppingEntry } from '../services/inventory.js'
+import { restockPurchased, ensureShoppingEntry, addReceiptLinesToStock, addReceiptLinesToShopping } from '../services/inventory.js'
+import { fmtQty } from '../utils/units.js'
 import { useToast } from '../components/Toast.jsx'
+import { useUnitsMode } from '../hooks/useUnits.js'
+import ReceiptFlow from '../components/ReceiptFlow.jsx'
 
 const AISLE_ORDER = [
   'Produce', 'Dairy & Eggs', 'Meat & Seafood', 'Frozen', 'Bakery',
@@ -17,9 +20,14 @@ export default function ShoppingList() {
   const shopping = useLiveQuery(() => db.shopping.orderBy('createdAt').toArray(), []) || []
   const catalog = useLiveQuery(() => db.catalog.toArray(), []) || []
   const items = useLiveQuery(() => db.items.toArray(), []) || []
+  const zones = useLiveQuery(() => db.zones.orderBy('order').toArray(), []) || []
+  const settings = useLiveQuery(() => getSettings(), [])
+  const receipts = useLiveQuery(() => db.receipts.orderBy('createdAt').reverse().limit(5).toArray(), []) || []
+  const unitsMode = useUnitsMode()
   const [name, setName] = useState('')
   const [qty, setQty] = useState(1)
   const [unit, setUnit] = useState('pcs')
+  const [showReceipt, setShowReceipt] = useState(false)
 
   const unchecked = shopping.filter((s) => !s.checked)
   const checked = shopping.filter((s) => s.checked)
@@ -86,6 +94,26 @@ export default function ShoppingList() {
     toast(`${entry.name} added`)
   }
 
+  const readdReceipt = async (r, mode) => {
+    try {
+      if (mode === 'stock') {
+        const n = await addReceiptLinesToStock(r.lines, zones[0]?.id || 'pantry')
+        toast(`${n} item${n > 1 ? 's' : ''} from “${r.store}” added to stock`)
+      } else {
+        const n = await addReceiptLinesToShopping(r.lines)
+        toast(`${n} item${n > 1 ? 's' : ''} from “${r.store}” added to list`)
+      }
+    } catch (e) {
+      toast(`Could not re-add: ${e.message}`)
+    }
+  }
+
+  const deleteReceipt = async (r) => {
+    if (!window.confirm(`Delete receipt “${r.store}”?`)) return
+    await db.tombstones.put({ id: r.id, coll: 'receipts', at: Date.now() })
+    await db.receipts.delete(r.id)
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -95,9 +123,14 @@ export default function ShoppingList() {
             {unchecked.length} to buy{checked.length ? ` · ${checked.length} purchased` : ''}
           </p>
         </div>
-        <button className="btn-primary" disabled={!checked.length} onClick={restock}>
-          <PackageCheck size={16} /> Restock purchased
-        </button>
+        <div className="flex gap-2">
+          <button className="btn-soft" onClick={() => setShowReceipt(true)}>
+            <Receipt size={16} /> Scan receipt
+          </button>
+          <button className="btn-primary" disabled={!checked.length} onClick={restock}>
+            <PackageCheck size={16} /> Restock purchased
+          </button>
+        </div>
       </div>
 
       {/* Manual add */}
@@ -177,7 +210,7 @@ export default function ShoppingList() {
                   {s.auto && <span className="ml-1.5 text-[9px] font-bold text-terra-500 bg-terra-50 rounded-full px-1.5 py-0.5 align-middle">auto</span>}
                 </span>
                 <span className="text-xs text-ink/45 font-bold tabular-nums">
-                  {s.qty > 0 ? `${s.qty} ${s.unit}` : ''}
+                  {s.qty > 0 ? fmtQty(s.qty, s.unit, unitsMode) : ''}
                 </span>
                 <button onClick={() => remove(s)} className="text-ink/25 hover:text-red-500" aria-label="Remove">
                   <Trash2 size={14} />
@@ -187,6 +220,54 @@ export default function ShoppingList() {
           </div>
         </section>
       ))}
+
+      {/* Recent receipts */}
+      {receipts.length > 0 && (
+        <section>
+          <h2 className="text-xs font-bold text-ink/50 mb-2 flex items-center gap-1.5">
+            <Receipt size={13} className="text-terra-500" /> RECENT RECEIPTS
+          </h2>
+          <div className="space-y-1.5">
+            {receipts.map((r) => (
+              <div key={r.id} className="card px-3 py-2.5 flex items-center gap-3">
+                {r.image ? (
+                  <img src={r.image} alt="" className="w-10 h-10 rounded-lg object-cover ring-1 ring-creamdark shrink-0" />
+                ) : (
+                  <span className="w-10 h-10 rounded-lg bg-creamdark flex items-center justify-center text-ink/40 shrink-0">
+                    <Receipt size={16} />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold truncate">{r.store}</p>
+                  <p className="text-[11px] text-ink/45">
+                    {(r.lines || []).length} items
+                    {r.date && <span className="ml-1.5">{r.date}</span>}
+                    {r.total > 0 && <span className="ml-1.5 font-bold text-ink/60">· ${r.total}</span>}
+                  </p>
+                </div>
+                <button className="btn-soft px-2.5 py-1.5 text-[11px] shrink-0" onClick={() => readdReceipt(r, 'stock')} title="Add all lines back to stock">
+                  <PackagePlus size={13} /> Stock
+                </button>
+                <button className="btn-soft px-2.5 py-1.5 text-[11px] shrink-0" onClick={() => readdReceipt(r, 'shopping')} title="Add all lines to the shopping list">
+                  <Plus size={13} /> List
+                </button>
+                <button className="text-ink/25 hover:text-red-500 shrink-0" onClick={() => deleteReceipt(r)} aria-label="Delete receipt">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {showReceipt && (
+        <ReceiptFlow
+          zones={zones}
+          settings={settings}
+          onDone={() => setShowReceipt(false)}
+          onClose={() => setShowReceipt(false)}
+        />
+      )}
     </div>
   )
 }

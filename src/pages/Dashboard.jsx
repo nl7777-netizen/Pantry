@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  Plus, Camera, ChefHat, ShoppingCart, Search, ArrowRight, Package, AlertTriangle, XCircle, Clock, BookOpen,
+  Plus, Camera, ChefHat, ShoppingCart, Search, ArrowRight, Package, AlertTriangle, XCircle, Clock, BookOpen, Receipt,
 } from 'lucide-react'
 import { db } from '../db/db.js'
 import { getSettings } from '../db/db.js'
@@ -12,6 +12,8 @@ import { FoodIcon } from '../data/icons.jsx'
 import { ItemCard } from '../components/Items.jsx'
 import ItemForm from '../components/ItemForm.jsx'
 import SnapFlow from '../components/SnapFlow.jsx'
+import ReceiptFlow from '../components/ReceiptFlow.jsx'
+import { useUnitsMode } from '../hooks/useUnits.js'
 
 const AILS = [
   { id: 'all', label: 'All' },
@@ -28,8 +30,10 @@ export default function Dashboard() {
   const [editItem, setEditItem] = useState(null)
   const [showAdd, setShowAdd] = useState(false)
   const [showSnap, setShowSnap] = useState(false)
+  const [showReceipt, setShowReceipt] = useState(false)
   const [q, setQ] = useState('')
   const [aisle, setAisle] = useState('all')
+  const unitsMode = useUnitsMode()
 
   const live = items.filter((i) => i.qty > 0)
   const expiring = live
@@ -116,17 +120,20 @@ export default function Dashboard() {
       </section>
 
       {/* Quick actions */}
-      <section className="grid grid-cols-4 gap-2.5">
+      <section className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
         <button className="btn-primary flex-col gap-1 py-3.5 text-xs" onClick={() => setShowAdd(true)}>
           <Plus size={18} /> Add item
         </button>
         <button className="btn-soft flex-col gap-1 py-3.5 text-xs" onClick={() => setShowSnap(true)}>
           <Camera size={18} className="text-terra-500" /> Snap
         </button>
+        <button className="btn-soft flex-col gap-1 py-3.5 text-xs" onClick={() => setShowReceipt(true)}>
+          <Receipt size={18} className="text-terra-500" /> Receipt
+        </button>
         <Link to="/assistant" className="btn-soft flex-col gap-1 py-3.5 text-xs">
           <ChefHat size={18} className="text-terra-500" /> Cook
         </Link>
-        <Link to="/shopping" className="btn-soft flex-col gap-1 py-3.5 text-xs relative">
+        <Link to="/shopping" className="btn-soft flex-col gap-1 py-3.5 text-xs relative col-span-2 md:col-span-1">
           <ShoppingCart size={18} className="text-terra-500" /> Shopping
           {shopping.length > 0 && (
             <span className="absolute top-1.5 right-2 min-w-[1.2rem] h-5 px-1 rounded-full bg-terra-500 text-white text-[10px] font-bold flex items-center justify-center">
@@ -164,7 +171,7 @@ export default function Dashboard() {
                   <span className="text-[11px] font-bold text-red-600">Out — buy it</span>
                 ) : (
                   <span className={`text-[11px] font-bold ${st.dot.replace('bg-', 'text-')}`}>
-                    {fmtQty(i.qty, i.unit)}{f.state !== 'fresh' ? ` · ${f.label}` : ''}
+                    {fmtQty(i.qty, i.unit, unitsMode)}{f.state !== 'fresh' ? ` · ${f.label}` : ''}
                   </span>
                 )}
               </div>
@@ -213,6 +220,7 @@ export default function Dashboard() {
       {/* Modals */}
       {showAdd && <ItemForm zones={zones} settings={settings} onSaved={() => setShowAdd(false)} onClose={() => setShowAdd(false)} />}
       {showSnap && <SnapFlow zones={zones} settings={settings} onAdded={() => setShowSnap(false)} onClose={() => setShowSnap(false)} />}
+      {showReceipt && <ReceiptFlow zones={zones} settings={settings} onDone={() => setShowReceipt(false)} onClose={() => setShowReceipt(false)} />}
       {editItem && <ItemForm item={editItem} zones={zones} settings={settings} onSaved={() => setEditItem(null)} onClose={() => setEditItem(null)} />}
     </div>
   )

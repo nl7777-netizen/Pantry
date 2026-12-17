@@ -1,12 +1,25 @@
 // Central inventory operations: qty changes, auto shopping suggestions, restocking.
 import { db, uid } from '../db/db.js'
 import { matchIcon } from '../data/iconMatcher.js'
+import { todayStr } from '../utils/freshness.js'
+
+const norm = (s) => String(s || '').toLowerCase().trim()
+
+/** Round to 2 decimals (quantities may be fractional: 1.5 kg, 750 mL…). */
+const roundQty = (n) => Math.max(0, Math.round((Number(n) || 0) * 100) / 100)
 
 /** Add an item to the shopping list if not already present (by catalogId or name). */
 export async function ensureShoppingEntry({ catalogId, name, qty = 1, unit = 'pcs', iconId, category, zoneId, auto = false }) {
   if (catalogId) {
     const existing = await db.shopping.where('catalogId').equals(catalogId).first()
-    if (existing && !existing.checked) return existing
+    if (existing) {
+      // A checked (bought) entry for the same product: re-arm it instead of duplicating.
+      if (existing.checked) {
+        await db.shopping.update(existing.id, { checked: false })
+        return { ...existing, checked: false }
+      }
+      return existing
+    }
   }
   const byName = await db.shopping
     .filter((s) => !s.checked && s.name.toLowerCase() === String(name).toLowerCase())
@@ -37,7 +50,7 @@ export async function ensureShoppingEntry({ catalogId, name, qty = 1, unit = 'pc
 export async function changeQty(itemId, nextQty, { markOpened = false } = {}) {
   const item = await db.items.get(itemId)
   if (!item) throw new Error('Item not found')
-  const qty = Math.max(0, Math.round(nextQty))
+  const qty = roundQty(nextQty)
   const patch = { qty, updatedAt: Date.now() }
   if (markOpened && qty > 0) patch.opened = true
   await db.items.update(itemId, patch)
@@ -45,11 +58,11 @@ export async function changeQty(itemId, nextQty, { markOpened = false } = {}) {
 
   let shoppingAdded = null
   const low = Number(item.lowStock) > 0 ? Number(item.lowStock) : 1
-  if (qty === 0 || (qty < low && qty > 0 && !item.opened && low > 1)) {
+  if (qty === 0 || (qty < low && qty > 0 && low > 1)) {
     shoppingAdded = await ensureShoppingEntry({
       catalogId: item.catalogId,
       name: item.name,
-      qty: Math.max(1, qty === 0 ? 1 : low - qty),
+      qty: Math.max(1, roundQty(qty === 0 ? 1 : low - qty)),
       unit: item.unit,
       iconId: item.iconId,
       category: null,
@@ -91,8 +104,8 @@ export async function restockPurchased() {
         unit,
         zoneId,
         shelfId: null,
-        purchaseDate: new Date().toISOString().slice(0, 10),
-        expiryDate: cat ? new Date(Date.now() + (cat.shelfLifeUnopenedDays || 30) * 86400000).toISOString().slice(0, 10) : '',
+        purchaseDate: todayStr(0),
+        expiryDate: cat ? todayStr(cat.shelfLifeUnopenedDays || 30) : '',
         opened: false,
         lowStock: 1,
         notes: '',
@@ -143,4 +156,70 @@ export async function saveCatalogRecord(rec) {
   }
   await db.catalog.put(record)
   return record
+}
+
+/** Find a catalog record by exact (normalized) product name. */
+export async function findCatalogByName(name) {
+  const n = norm(name)
+  if (!n) return null
+  return (await db.catalog.filter((c) => norm(c.name) === n).first()) || null
+}
+
+/**
+ * Add receipt lines to stock. Each line is matched against the catalog by
+ * name (reusing zone/unit/shelf life); unmatched lines become plain items.
+ * Returns the number of items added.
+ */
+export async function addReceiptLinesToStock(lines, zoneId = 'pantry') {
+  let added = 0
+  await db.transaction('rw', [db.items, db.catalog], async () => {
+    for (const l of lines || []) {
+      if (!l.name) continue
+      const cat = await findCatalogByName(l.name)
+      await db.items.add({
+        id: uid(),
+        catalogId: cat?.id || null,
+        name: cat?.name || l.name,
+        iconId: cat?.iconId || matchIcon(l.name, cat?.category) || 'box',
+        tint: cat?.tint || '',
+        thumb: cat?.thumb || null,
+        qty: l.qty > 0 ? l.qty : 1,
+        unit: cat?.unit || l.unit || 'pcs',
+        zoneId: cat?.zone || zoneId,
+        shelfId: null,
+        price: l.price ? Number(l.price) : null,
+        purchaseDate: todayStr(0),
+        expiryDate: cat ? todayStr(cat.shelfLifeUnopenedDays || 30) : '',
+        opened: false,
+        lowStock: 1,
+        notes: l.price ? `Receipt price: ${l.price}` : '',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+      if (cat) await db.catalog.update(cat.id, { lastUsed: Date.now() })
+      added++
+    }
+  })
+  return added
+}
+
+/** Add receipt lines to the shopping list (deduped). Returns lines processed. */
+export async function addReceiptLinesToShopping(lines) {
+  let n = 0
+  for (const l of lines || []) {
+    if (!l.name) continue
+    const cat = await findCatalogByName(l.name)
+    await ensureShoppingEntry({
+      catalogId: cat?.id || null,
+      name: l.name,
+      qty: l.qty > 0 ? l.qty : 1,
+      unit: cat?.unit || l.unit || 'pcs',
+      iconId: cat?.iconId,
+      category: cat?.category,
+      zoneId: cat?.zone,
+      auto: false,
+    })
+    n++
+  }
+  return n
 }

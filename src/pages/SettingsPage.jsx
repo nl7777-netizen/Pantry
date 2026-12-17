@@ -241,10 +241,10 @@ function AiHubForm({ s }) {
           Pick the primary provider per task. If it's unreachable (e.g. you're at the supermarket and LM Studio is offline),
           the app automatically falls back to the other configured provider.
         </p>
-        {(['identify', 'recipes']).map((task) => (
+        {(['identify', 'receipt', 'recipes']).map((task) => (
           <div key={task} className="flex items-center gap-2">
             <span className="text-xs font-bold text-ink/60 w-40">
-              {task === 'identify' ? 'Product photo lookup' : 'Recipe & meal assistant'}
+              {task === 'identify' ? 'Product photo lookup' : task === 'receipt' ? 'Receipt scan' : 'Recipe & meal assistant'}
             </span>
             <div className="flex gap-1.5">
               {['gemini', 'lm'].map((p) => (
@@ -408,9 +408,15 @@ function ZonesManager({ zones }) {
   const removeZone = async (z) => {
     const count = await db.items.where('zoneId').equals(z.id).count()
     if (!window.confirm(`Delete zone “${z.name}”?${count ? `\n${count} item(s) will move to Pantry.` : ''}`)) return
+    const shelvesHere = await db.shelves.where('zoneId').equals(z.id).toArray()
     await db.items.where('zoneId').equals(z.id).modify({ zoneId: 'pantry' })
     await db.shelves.where('zoneId').equals(z.id).delete()
     await db.zones.delete(z.id)
+    // tombstone so a later Gist sync can't resurrect the zone/shelves
+    await db.tombstones.bulkAdd([
+      { id: z.id, coll: 'zones', at: Date.now() },
+      ...shelvesHere.map((s) => ({ id: s.id, coll: 'shelves', at: Date.now() })),
+    ])
     toast('Zone removed')
   }
 
@@ -424,7 +430,9 @@ function ZonesManager({ zones }) {
 
   const removeShelf = async (s) => {
     await db.shelves.delete(s.id)
-    await db.items.where('shelfId').equals(s.id).modify({ shelfId: null })
+    // shelfId is not an indexed key — filter instead of where()
+    await db.items.filter((i) => i.shelfId === s.id).modify({ shelfId: null })
+    await db.tombstones.put({ id: s.id, coll: 'shelves', at: Date.now() })
     toast('Shelf removed')
   }
 

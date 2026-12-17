@@ -12,6 +12,11 @@ db.version(1).stores({
   tombstones: 'id, coll, at',
 })
 
+// v2: receipt history (scan/upload flow).
+db.version(2).stores({
+  receipts: 'id, createdAt',
+})
+
 export const DEFAULT_ZONES = [
   { id: 'fridge', name: 'Fridge', order: 0, kind: 'fridge' },
   { id: 'freezer', name: 'Freezer', order: 1, kind: 'freezer' },
@@ -30,7 +35,7 @@ export const DEFAULT_SETTINGS = {
     lm: { baseUrl: 'http://localhost:1234/v1', key: '', chatModel: '', visionModel: '' },
     gemini: { apiKey: '', model: 'gemini-2.5-flash', customModel: '' },
     // per-task primary provider: 'lm' | 'gemini' — the other is the automatic fallback
-    routing: { identify: 'gemini', recipes: 'gemini' },
+    routing: { identify: 'gemini', recipes: 'gemini', receipt: 'gemini' },
   },
   sync: { gistId: '', token: '', lastSyncAt: 0 },
   assistant: { dietary: '', maxTime: 0 },

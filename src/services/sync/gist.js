@@ -36,12 +36,18 @@ function gatherLocal() {
     db.catalog.toArray(),
     db.items.toArray(),
     db.shopping.toArray(),
+    db.receipts.toArray(),
     db.tombstones.toArray(),
-  ]).then(([zones, shelves, catalog, items, shopping, tombstones]) => ({
+  ]).then(([zones, shelves, catalog, items, shopping, receipts, tombstones]) => ({
     v: 1,
     app: 'pantry',
     at: Date.now(),
-    data: { zones, shelves, catalog, items, shopping, tombstones },
+    // receipt photos are kept local-only to keep the gist payload small
+    data: {
+      zones, shelves, catalog, items, shopping,
+      receipts: receipts.map(({ image, ...r }) => r),
+      tombstones,
+    },
   }))
 }
 
@@ -116,6 +122,7 @@ export async function syncNow(settings, onStep = () => {}) {
         catalog: mergeCollections(local.data, remote.data, 'catalog'),
         items: mergeCollections(local.data, remote.data, 'items'),
         shopping: mergeCollections(local.data, remote.data, 'shopping'),
+        receipts: mergeCollections(local.data, remote.data, 'receipts'),
         tombstones: [...local.data.tombstones, ...remote.data.tombstones.filter((t) => !local.data.tombstones.some((x) => x.id === t.id && x.coll === t.coll))],
       },
     }
@@ -150,8 +157,8 @@ export async function syncNow(settings, onStep = () => {}) {
   }
 
   // Apply merged state locally.
-  await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.tombstones], async () => {
-    for (const coll of ['zones', 'shelves', 'catalog', 'items', 'shopping']) {
+  await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.receipts, db.tombstones], async () => {
+    for (const coll of ['zones', 'shelves', 'catalog', 'items', 'shopping', 'receipts']) {
       await db[coll].clear()
       await db[coll].bulkPut(merged.data[coll])
     }
