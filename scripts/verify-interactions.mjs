@@ -1,28 +1,32 @@
-// CDP interaction test: opened-toggle use-by adjustment, photo/icon view toggle, SW registration.
+// Targeted interaction tests via CDP: receipt manual flow, shelf delete fix,
+// nested-modal Escape, barcode-only identify, inventory filters.
+// Usage: node scripts/verify-interactions.mjs   (expects vite preview on :4173)
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const PORT = process.env.CDP_PORT || '9223'
+const BASE = 'http://localhost:4173'
 const { spawn } = await import('node:child_process')
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const BASE = 'http://localhost:4173'
-const profile = mkdtempSync(join(tmpdir(), 'pantry-int-'))
+const profile = mkdtempSync(join(tmpdir(), 'pantry-cdp2-'))
 const chrome = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-  `--user-data-dir=${profile}`, '--remote-debugging-port=9223', 'about:blank',
+  `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`,
+  'about:blank',
 ], { stdio: 'ignore' })
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-let pass = 0, fail = 0
-const check = (name, ok, extra = '') => {
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? `  [${extra}]` : ''}`)
-  ok ? pass++ : fail++
+const results = []
+const pass = (name, ok, detail = '') => {
+  results.push({ name, ok, detail })
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  — ${detail}` : ''}`)
 }
 
 async function getTarget() {
   for (let i = 0; i < 50; i++) {
     try {
-      const res = await fetch('http://127.0.0.1:9223/json/list')
+      const res = await fetch(`http://127.0.0.1:${PORT}/json/list`)
       const list = await res.json()
       const page = list.find((t) => t.type === 'page')
       if (page) return page
@@ -35,6 +39,7 @@ async function getTarget() {
 const target = await getTarget()
 const ws = new WebSocket(target.webSocketDebuggerUrl)
 await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej })
+
 let id = 0
 const pending = new Map()
 const exceptions = []
@@ -50,209 +55,202 @@ const send = (method, params = {}) => new Promise((res) => {
   pending.set(mid, res)
   ws.send(JSON.stringify({ id: mid, method, params }))
 })
-const evalJs = async (expression) => {
-  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
-  if (r?.exceptionDetails) throw new Error('eval: ' + (r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails)))
-  return r?.result?.value
-}
+const ev = (expression) =>
+  send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }).then((r) => {
+    if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'eval failed')
+    return r?.result?.value
+  })
 
 await send('Runtime.enable')
 await send('Page.enable')
-await send('Page.navigate', { url: `${BASE}/#/inventory` })
-await sleep(4000) // fresh profile → seed + queries
 
-// ── Test 1: SW registration (prod build) ──
-const swReg = await evalJs(`(async () => {
-  if (!('serviceWorker' in navigator)) return 'no-sw-support'
-  const reg = await navigator.serviceWorker.getRegistration()
-  return reg ? reg.scope : 'none'
+// ── helpers ─────────────────────────────────────────────────────────────
+const safeEv = async (expression) => {
+  try { return await ev(expression) } catch { return null }
+}
+const bodyText = async () => (await safeEv('document.body.innerText')) || ''
+const clickText = (text) => safeEv(`(() => {
+  const els = [...document.querySelectorAll('button, a')];
+  const el = els.find((e) => e.textContent.trim().replace(/\\s+/g, ' ').includes(${JSON.stringify(text)}));
+  if (el) { el.click(); return true }
+  return false
 })()`)
-check('service worker registered', Boolean(swReg) && swReg !== 'none' && /localhost/.test(String(swReg)), String(swReg))
-
-// ── Test 2: opened toggle adjusts use-by ──
-// Whole Milk: seeded expiry = today+5, catalog opened shelf life = 3 days.
-const before = await evalJs(`(() => {
-  const btn = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Edit Whole Milk')
-  if (!btn) return 'no-button'
-  btn.click()
-  return 'clicked'
+const setInput = (selector, value) => safeEv(`(() => {
+  const el = document.querySelector(${JSON.stringify(selector)});
+  if (!el) return false
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set
+  setter.call(el, ${JSON.stringify(value)})
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  return true
 })()`)
-check('opened item edit sheet', before === 'clicked', String(before))
-await sleep(500)
-
-const expiryBefore = await evalJs(`(() => {
-  const modal = document.querySelector('.fixed.inset-0')
-  const inputs = [...modal.querySelectorAll('input[type=date]')]
-  return inputs.map(i => i.value).join(',')
+// inputs scoped to the topmost modal (page inputs come first in DOM order)
+const setModalField = (n, value) => safeEv(`(() => {
+  const modals = [...document.querySelectorAll('div.fixed.inset-0')]
+  const modal = modals[modals.length - 1]
+  if (!modal) return false
+  const els = [...modal.querySelectorAll('input.field')]
+  const el = els[${n}]
+  if (!el) return false
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set
+  setter.call(el, ${JSON.stringify(value)})
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  return true
 })()`)
-check('edit sheet shows purchase+expiry dates', expiryBefore.split(',').length === 2, expiryBefore)
-
-await evalJs(`(() => {
-  const modal = document.querySelector('.fixed.inset-0')
-  const cb = [...modal.querySelectorAll('input[type=checkbox]')].find(c => c.closest('label')?.textContent?.includes('Opened'))
-  cb.click()
-  return 'toggled'
+const setModalNumber = (n, value) => safeEv(`(() => {
+  const modals = [...document.querySelectorAll('div.fixed.inset-0')]
+  const modal = modals[modals.length - 1]
+  if (!modal) return false
+  const els = [...modal.querySelectorAll('input[type=number]')]
+  const el = els[${n}]
+  if (!el) return false
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set
+  setter.call(el, ${JSON.stringify(value)})
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  return true
 })()`)
-await sleep(600) // async catalog lookup
+const pressEscape = () => safeEv(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+const nav = async (hash) => {
+  await send('Page.navigate', { url: `${BASE}/#${hash}` })
+  await sleep(3200)
+}
+const idb = async (store, all = true) => {
+  const method = all ? 'getAll' : 'count'
+  const expr = [
+    'new Promise((res, rej) => {',
+    '  const req = indexedDB.open("PantryDB")',
+    '  req.onsuccess = () => {',
+    '    const tx = req.result.transaction(' + JSON.stringify(store) + ', "readonly")',
+    '    const r = tx.objectStore(' + JSON.stringify(store) + ').' + method + '()',
+    '    r.onsuccess = () => res(r.result)',
+    '  }',
+    '  req.onerror = () => rej(new Error("db open failed"))',
+    '})',
+  ].join('\n')
+  return await safeEv(expr)
+}
 
-const expiryAfter = await evalJs(`(() => {
-  const modal = document.querySelector('.fixed.inset-0')
-  return [...modal.querySelectorAll('input[type=date]')][1].value
-})()`)
-const [origExp] = expiryBefore.split(',')
-const tomorrowPlus3 = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10)
-check('opened toggle shortened use-by to today+3', expiryAfter === tomorrowPlus3 && expiryAfter !== origExp, `${origExp} → ${expiryAfter} (expected ${tomorrowPlus3})`)
+// ═══ TEST 1: receipt manual flow → stock + history ═══
+await nav('/shopping')
+let ok = await clickText('Scan receipt')
+await sleep(600)
+ok = (await clickText('Type items')) && ok
+await sleep(600)
+await setModalField(0, 'Oat Milk')
+await setModalNumber(0, '2')
+await sleep(200)
+await clickText('Add 1 to stock')
+await sleep(900)
 
-// un-open → back to unopened shelf life from purchase date (today-3 + 10 = today+7)
-await evalJs(`(() => {
-  const modal = document.querySelector('.fixed.inset-0')
-  const cb = [...modal.querySelectorAll('input[type=checkbox]')].find(c => c.closest('label')?.textContent?.includes('Opened'))
-  cb.click()
-  return 'untoggled'
+const items = await idb('items')
+const oat = items.find((i) => i.name === 'Oat Milk')
+pass('receipt: item added to stock', Boolean(oat), oat ? `qty=${oat.qty} unit=${oat.unit}` : 'not found')
+const receipts = await idb('receipts')
+pass('receipt: history record saved', receipts.length === 1, `${receipts.length} record(s)`)
+await nav('/shopping')
+let text = await bodyText()
+// history row shows store name + line count (not item names)
+pass('receipt: visible in Recent receipts', text.includes('RECENT RECEIPTS') && text.includes('1 items'))
+await nav('/inventory')
+text = await bodyText()
+pass('receipt: item visible in Stock', text.includes('Oat Milk'))
+
+// ═══ TEST 2: shelf delete (was a DexieError crash) ═══
+await nav('/settings')
+await clickText('Zones')
+await sleep(600)
+await clickText('Shelves (0)') // first zone (Fridge)
+await sleep(400)
+await setInput('input[placeholder="e.g. Fridge Door"]', 'Test Shelf')
+await ev(`(() => {
+  const el = document.querySelector('input[placeholder="e.g. Fridge Door"]')
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  return true
 })()`)
 await sleep(600)
-const expiryRestored = await evalJs(`(() => {
-  const modal = document.querySelector('.fixed.inset-0')
-  return [...modal.querySelectorAll('input[type=date]')][1].value
-})()`)
-const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
-check('un-open restores use-by (purchase+10d)', expiryRestored === plus7, `${expiryRestored} (expected ${plus7})`)
-
-// save
-await evalJs(`(() => {
-  const modal = document.querySelector('.fixed.inset-0')
-  const b = [...modal.querySelectorAll('button')].find(x => x.textContent.includes('Save changes'))
-  b.click()
-  return 'saved'
-})()`)
-await sleep(500)
-
-// ── Test 3: photo thumbnail vs clean icon toggle ──
-// Inject a tiny JPEG blob thumbnail into Whole Milk's item record.
-const thumbInjected = await evalJs(`(async () => {
-  const db = await new Promise((res, rej) => {
-    const r = indexedDB.open('PantryDB')
-    r.onsuccess = () => res(r.result)
-    r.onerror = () => rej(r.error)
-  })
-  const item = await new Promise((res, rej) => {
-    const t = db.transaction('items', 'readwrite')
-    const rq = t.objectStore('items').getAll()
-    rq.onsuccess = () => res(rq.result)
-    rq.onerror = () => rej(rq.error)
-  })
-  const milk = item.find(i => i.name === 'Whole Milk')
-  const c = document.createElement('canvas'); c.width = 64; c.height = 64
-  const x = c.getContext('2d'); x.fillStyle = '#4c8a33'; x.fillRect(0, 0, 64, 64)
-  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg'))
-  await new Promise((res, rej) => {
-    const t = db.transaction('items', 'readwrite')
-    const st = t.objectStore('items')
-    st.put({ ...milk, thumb: blob, useThumb: true })
-    t.oncomplete = res; t.onerror = () => rej(t.error)
-  })
-  db.close()
-  return milk.id
-})()`)
-check('injected photo thumbnail into item', typeof thumbInjected === 'string', String(thumbInjected).slice(0, 24))
-await send('Page.reload')
-await sleep(3000)
-
-const cardImg = await evalJs(`(() => {
-  const btn = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Edit Whole Milk')
-  const card = btn.closest('.card')
-  return card.querySelector('img') ? 'img' : (card.querySelector('svg') ? 'svg' : 'none')
-})()`)
-check('item card shows photo thumbnail', cardImg === 'img', cardImg)
-
-// open edit → icon picker
-await evalJs(`(() => {
-  const btn = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Edit Whole Milk')
-  btn.click()
-  return 'ok'
-})()`)
-await sleep(400)
-await evalJs(`(() => {
-  const modals = document.querySelectorAll('.fixed.inset-0')
-  const form = modals[modals.length - 1]
-  const iconBtn = form.querySelector('button[title="Change icon"]')
-  iconBtn.click()
-  return 'ok'
-})()`)
-await sleep(400)
-const pickerState = await evalJs(`(() => {
-  const modals = document.querySelectorAll('.fixed.inset-0')
-  const picker = modals[modals.length - 1]
-  const txt = picker.innerText
-  return {
-    photo: txt.includes('Photo thumbnail'),
-    icon: txt.includes('Clean icon'),
-  }
-})()`)
-check('icon picker offers Photo/Clean-icon toggle', pickerState.photo && pickerState.icon, JSON.stringify(pickerState))
-
-// switch to Clean icon + apply + save
-await evalJs(`(() => {
-  const modals = document.querySelectorAll('.fixed.inset-0')
-  const picker = modals[modals.length - 1]
-  const b = [...picker.querySelectorAll('button')].find(x => x.textContent.includes('Clean icon'))
-  b.click()
-  return 'ok'
-})()`)
-await sleep(200)
-await evalJs(`(() => {
-  const modals = document.querySelectorAll('.fixed.inset-0')
-  const picker = modals[modals.length - 1]
-  const b = [...picker.querySelectorAll('button')].find(x => x.textContent.trim() === 'Use icon')
-  b.click()
-  return 'ok'
-})()`)
-await sleep(300)
-await evalJs(`(() => {
-  const modals = document.querySelectorAll('.fixed.inset-0')
-  const form = modals[modals.length - 1]
-  const b = [...form.querySelectorAll('button')].find(x => x.textContent.includes('Save changes'))
-  b.click()
-  return 'ok'
-})()`)
-await sleep(500)
-const cardAfterToggle = await evalJs(`(() => {
-  const btn = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Edit Whole Milk')
-  const card = btn.closest('.card')
-  return card.querySelector('img') ? 'img' : (card.querySelector('svg') ? 'svg' : 'none')
-})()`)
-check('clean-icon toggle hides photo on card', cardAfterToggle === 'svg', cardAfterToggle)
-
-// ── Test 4: 1-tap minus to 0 → undo toast + auto shopping entry ──
-await send('Page.navigate', { url: `${BASE}/#/inventory` })
-await sleep(2500)
-const consumed = await evalJs(`(() => {
-  const card = [...document.querySelectorAll('.card')].find(c => c.textContent.includes('Greek Yogurt'))
-  if (!card) return 'no-card'
-  const minus = card.querySelector('button[aria-label="Decrease"]')
-  minus.click()
-  return 'clicked-minus'
-})()`)
-check('1-tap minus consumed item to 0', consumed === 'clicked-minus')
+let shelves = await idb('shelves')
+pass('shelf: created', shelves.some((s) => s.name === 'Test Shelf'), `${shelves.length} shelf(s)`)
+const shelfId = shelves.find((s) => s.name === 'Test Shelf')?.id
+await clickText('remove')
 await sleep(700)
-// Two toasts are pushed: "Greek Yogurt → 0 g" (with Undo) then "Added to
-// shopping list". Look for the one carrying the Undo action.
-const toastVisible = await evalJs(`(() => {
-  const all = [...document.querySelectorAll('[class*="bg-ink"][class*="shadow-pop"]')]
-  const withUndo = all.find(t => t.innerText.includes('Undo'))
-  return withUndo ? withUndo.innerText : (all[all.length - 1] ? all[all.length - 1].innerText : '')
-})()`)
-check('undo toast shown after qty change', /Undo/.test(toastVisible) && /Greek Yogurt/.test(toastVisible), toastVisible.slice(0, 60).replace(/\n/g, ' | '))
-await evalJs(`(() => { location.hash = '#/shopping'; return 'nav' })()`)
-await sleep(1500)
-const shoppingText = await evalJs(`document.body.innerText`)
-check('out-of-stock item auto-added to shopping list', shoppingText.includes('Greek Yogurt'))
+shelves = await idb('shelves')
+pass('shelf: delete did not crash', !exceptions.some((e) => /shelfId|DexieError/i.test(e)), exceptions.filter((e) => /shelfId|DexieError/i.test(e))[0] || 'no shelf errors')
+pass('shelf: actually removed', !shelves.some((s) => s.id === shelfId))
+const toms = await idb('tombstones')
+pass('shelf: tombstone written', toms.some((t) => t.coll === 'shelves' && t.id === shelfId))
 
-console.log(`\n${pass} passed, ${fail} failed`)
-if (exceptions.length) {
-  console.log('EXCEPTIONS:')
-  console.log(exceptions.slice(0, 5).join('\n'))
+// ═══ TEST 3: Escape closes only the topmost modal ═══
+await nav('/')
+await clickText('Add item')
+await sleep(600)
+await ev(`(() => {
+  const el = document.querySelector('button[title="Change icon"]')
+  if (el) { el.click(); return true }
+  return false
+})()`)
+await sleep(600)
+text = await bodyText()
+const pickerOpen = text.includes('Pick an icon')
+await pressEscape()
+await sleep(500)
+text = await bodyText()
+pass('escape: picker closed, form stayed', pickerOpen && text.includes('Display name') && !text.includes('Pick an icon'))
+await pressEscape()
+await sleep(500)
+text = await bodyText()
+pass('escape: second Escape closed the form', !text.includes('Display name'))
+
+// ═══ TEST 4: barcode-only identify (no photo) ═══
+await nav('/')
+await clickText('Snap')
+await sleep(600)
+await setInput('input[placeholder="Type or scan (optional)"]', '1234567890123')
+await sleep(300)
+await clickText('Identify by barcode')
+// catalog (miss) + Open Food Facts network round-trip (up to 8s timeout).
+// Success = confirm form (OFF match) OR friendly not-found — either proves
+// the pipeline ran without a photo.
+let barcodeOk = false
+for (let i = 0; i < 10; i++) {
+  await sleep(1500)
+  text = await bodyText()
+  if (text.includes('Confirm product') || text.includes('No match for barcode')) { barcodeOk = true; break }
 }
+pass('barcode-only: pipeline ran without photo', barcodeOk,
+  text.includes('Confirm product') ? 'OFF match → confirm form' : (text.includes('No match for barcode') ? 'friendly not-found shown' : 'no progress'))
+
+// ═══ TEST 5: inventory status filter ═══
+await nav('/inventory')
+text = await bodyText()
+const oatBefore = text.includes('Oat Milk')
+await clickText('Out')
+await sleep(700)
+text = await bodyText()
+// Oat Milk has qty 2 → must be hidden by the "Out" filter; no seed item has qty 0
+pass('filter: "Out" chip hides in-stock items', oatBefore && !text.includes('Oat Milk'), `before=${oatBefore} after=${text.includes('Oat Milk')}`)
+pass('filter: empty state shown', text.includes('Nothing here yet'))
+await clickText('In stock')
+await sleep(700)
+text = await bodyText()
+pass('filter: "In stock" chip shows items', text.includes('Oat Milk'))
+
+// ═══ TEST 6: imperial display (was dead code) ═══
+await nav('/settings')
+await clickText('Preferences')
+await sleep(500)
+await clickText('Imperial (oz, lb, fl oz)')
+await sleep(500)
+await nav('/inventory')
+text = await bodyText()
+// seed has kg items (Basmati Rice 1 kg → 2.2 lb, Dried Lentils, Frozen Peas)
+pass('imperial: converted labels shown', text.includes('lb'), text.match(/\d+(\.\d+)? lb/)?.[0] || 'no lb found')
+await nav('/settings')
+await clickText('Preferences')
+await sleep(400)
+await clickText('Metric (g, kg, mL, L)')
+
+console.log('\n===== EXCEPTIONS =====')
+console.log(exceptions.slice(0, 10).join('\n') || '(none)')
+
 ws.close()
 chrome.kill()
-process.exit(fail ? 1 : 0)
+process.exit(results.every((r) => r.ok) && exceptions.length === 0 ? 0 : 1)
