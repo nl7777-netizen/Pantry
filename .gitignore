@@ -10,3 +10,4 @@ npm-install.log
 # verification artifacts
 .dsh-tool-vision/
 shot-*.png
+docs-shots/
