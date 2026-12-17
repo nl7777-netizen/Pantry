@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  @apply bg-cream text-ink font-sans antialiased;
+  overscroll-behavior-y: none;
+}
+
+/* Hide scrollbars on horizontal strips but keep scrolling */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Safe-area padding for PWA on iOS/Android */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .btn-primary {
+    @apply btn bg-terra-500 text-white px-4 py-2.5 shadow-card hover:bg-terra-600;
+  }
+  .btn-soft {
+    @apply btn bg-white border border-creamdark text-ink px-3.5 py-2 shadow-sm hover:bg-creamdark/40;
+  }
+  .btn-danger {
+    @apply btn bg-red-600/10 text-red-700 px-3.5 py-2 hover:bg-red-600/20;
+  }
+  .card {
+    @apply bg-white rounded-2xl shadow-card;
+  }
+  .field {
+    @apply w-full rounded-xl border border-creamdark bg-white px-3 py-2.5 text-sm outline-none focus:border-terra-400 focus:ring-2 focus:ring-terra-200 placeholder:text-ink/35;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold border transition active:scale-95;
+  }
+  .chip-off {
+    @apply chip bg-white border-creamdark text-ink/60;
+  }
+  .chip-on {
+    @apply chip bg-terra-500 border-terra-500 text-white shadow-sm;
+  }
+}

@@ -1,0 +1,214 @@
+import React, { useEffect, useState } from 'react'
+import { Minus, Plus, Trash2 } from 'lucide-react'
+import { FoodIcon } from '../data/icons.jsx'
+import { freshness, FRESHNESS_STYLE } from '../utils/freshness.js'
+import { fmtQty } from '../utils/units.js'
+import { changeQty, deleteItem } from '../services/inventory.js'
+import { blobUrl } from '../services/image.js'
+import { useToast } from './Toast.jsx'
+
+export function FreshnessBadge({ item, compact = false }) {
+  const f = freshness(item)
+  const st = FRESHNESS_STYLE[f.state]
+  if (item.qty === 0)
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold bg-red-50 text-red-600">
+        Out of stock
+      </span>
+    )
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${st.badge}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
+      {!compact && f.label}
+    </span>
+  )
+}
+
+/** Local mirror of an item so +/- updates render instantly. */
+export function useLiveItem(item) {
+  const [live, setLive] = useState(item)
+  useEffect(() => setLive(item), [item])
+  return [live, setLive]
+}
+
+function Thumb({ item, size = 44 }) {
+  const [url, setUrl] = useState(null)
+  useEffect(() => {
+    let u = null
+    if (item.thumb && item.useThumb !== false) {
+      u = blobUrl(item.thumb)
+      if (u) setUrl(u)
+    } else setUrl(null)
+    return () => {
+      if (u) URL.revokeObjectURL(u)
+    }
+  }, [item.thumb, item.useThumb])
+  if (url)
+    return (
+      <img
+        src={url}
+        alt={item.name}
+        className="rounded-xl object-cover ring-1 ring-creamdark"
+        style={{ width: size, height: size }}
+      />
+    )
+  return (
+    <span className="flex items-center justify-center" style={{ width: size, height: size }}>
+      <FoodIcon iconId={item.iconId} tint={item.tint} size={size} />
+    </span>
+  )
+}
+
+function QtyControls({ item, onUpdated }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+
+  const apply = async (next, opts = {}) => {
+    const prev = { ...item }
+    setBusy(true)
+    try {
+      const { item: updated, shoppingAdded } = await changeQty(item.id, next, opts)
+      toast(`${updated.name} → ${fmtQty(updated.qty, updated.unit)}`, {
+        action: {
+          label: 'Undo',
+          fn: () => changeQty(item.id, prev.qty, { undoable: false }),
+        },
+      })
+      if (shoppingAdded) toast(`Added to shopping list`)
+      onUpdated?.(updated)
+    } catch (e) {
+      toast(`Could not update: ${e.message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const btn =
+    'flex items-center justify-center rounded-lg bg-white border border-creamdark shadow-sm active:scale-90 transition text-ink/70 disabled:opacity-30 w-7 h-7'
+  return (
+    <div className="flex items-center gap-1">
+      <button className={btn} onClick={() => apply(item.qty - 1)} disabled={busy || item.qty === 0} aria-label="Decrease">
+        <Minus size={14} />
+      </button>
+      <span className="min-w-[3.4rem] text-center text-sm font-bold tabular-nums">{fmtQty(item.qty, item.unit)}</span>
+      <button className={btn} onClick={() => apply(item.qty + 1)} disabled={busy} aria-label="Increase">
+        <Plus size={14} />
+      </button>
+    </div>
+  )
+}
+
+/** Grid card — big icon, quick scan, 1-tap controls. */
+export function ItemCard({ item, zones = {}, onEdit, onDelete }) {
+  const [live, setLive] = useLiveItem(item)
+  const toast = useToast()
+  const zone = zones[live.zoneId]
+
+  const remove = async () => {
+    if (!window.confirm(`Delete "${live.name}" from inventory?`)) return
+    await deleteItem(live)
+    toast(`${live.name} deleted`)
+    onDelete?.(live)
+  }
+
+  return (
+    <div className="card p-3 flex flex-col gap-2 animate-fadeup">
+      <div className="flex items-start gap-2">
+        <button onClick={() => onEdit?.(live)} className="shrink-0" aria-label={`Edit ${live.name}`}>
+          <Thumb item={live} size={48} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <button onClick={() => onEdit?.(live)} className="text-left">
+            <p className="font-bold text-sm leading-tight truncate">{live.name}</p>
+          </button>
+          {zone && <p className="text-[11px] text-ink/45 truncate">{zone.name}</p>}
+          <div className="mt-1 flex items-center gap-1">
+            <FreshnessBadge item={live} />
+            {live.opened && live.qty > 0 && (
+              <span className="text-[10px] font-bold text-amber-700 bg-amber-50 rounded-full px-1.5 py-0.5">opened</span>
+            )}
+          </div>
+        </div>
+        <button onClick={remove} className="text-ink/25 hover:text-red-500 shrink-0" aria-label="Delete item">
+          <Trash2 size={15} />
+        </button>
+      </div>
+      <div className="flex items-center justify-between">
+        <QtyControls item={live} onUpdated={setLive} />
+      </div>
+    </div>
+  )
+}
+
+/** Compact list row. */
+export function ItemRow({ item, zones = {}, onEdit, onDelete }) {
+  const [live, setLive] = useLiveItem(item)
+  const toast = useToast()
+  const zone = zones[live.zoneId]
+
+  const remove = async () => {
+    if (!window.confirm(`Delete "${live.name}" from inventory?`)) return
+    await deleteItem(live)
+    toast(`${live.name} deleted`)
+    onDelete?.(live)
+  }
+
+  return (
+    <div className="card px-3 py-2 flex items-center gap-2.5 animate-fadeup">
+      <button onClick={() => onEdit?.(live)} className="shrink-0">
+        <Thumb item={live} size={38} />
+      </button>
+      <div className="min-w-0 flex-1">
+        <button onClick={() => onEdit?.(live)} className="text-left w-full">
+          <p className="font-semibold text-sm truncate">{live.name}</p>
+          <p className="text-[11px] text-ink/45 truncate">
+            {zone?.name || '—'} · {live.expiryDate ? `due ${live.expiryDate}` : 'no date'}
+          </p>
+        </button>
+      </div>
+      <FreshnessBadge item={live} compact />
+      <QtyControls item={live} onUpdated={setLive} />
+      <button onClick={remove} className="text-ink/25 hover:text-red-500 shrink-0" aria-label="Delete item">
+        <Trash2 size={15} />
+      </button>
+    </div>
+  )
+}
+
+/** Quick-consume presets (Used half / Finished) shown inside the edit sheet. */
+export function ConsumePresets({ item, onDone }) {
+  const toast = useToast()
+  const half = Math.max(1, Math.round(item.qty / 2))
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <button
+        className="btn-soft text-xs"
+        disabled={item.qty <= 1}
+        onClick={async () => {
+          const prev = item.qty
+          const { item: updated } = await changeQty(item.id, half, { markOpened: true })
+          toast(`${updated.name}: used half (${fmtQty(half, updated.unit)} left)`, {
+            action: { label: 'Undo', fn: () => changeQty(item.id, prev, { undoable: false }) },
+          })
+          onDone?.(updated)
+        }}
+      >
+        Used half
+      </button>
+      <button
+        className="btn-danger text-xs"
+        onClick={async () => {
+          const prev = item.qty
+          const { item: updated, shoppingAdded } = await changeQty(item.id, 0)
+          toast(`${updated.name} finished`, {
+            action: { label: 'Undo', fn: () => changeQty(item.id, prev, { undoable: false }) },
+          })
+          if (shoppingAdded) toast('Added to shopping list')
+          onDone?.(updated)
+        }}
+      >
+        Finished
+      </button>
+    </div>
+  )
+}

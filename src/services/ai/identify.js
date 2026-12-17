@@ -1,0 +1,118 @@
+// Snap & Identify pipeline:
+//   1. internal catalog (barcode / name) — zero API call when recognized
+//   2. Open Food Facts barcode lookup (instant, free)
+//   3. Vision AI (Gemini + Google Search grounding, or LM Studio vision model)
+//   4. optional Open Food Facts search enrichment for LM Studio results
+import { db } from '../../db/db.js'
+import { offBarcode, offSearch } from '../offt.js'
+import { callVision, parseJsonLoose, friendlyError, noProviderError, providerOrder } from './providers.js'
+
+const CATEGORIES =
+  'produce, dairy, eggs, meat, seafood, staples, sauces, spices, noodles, snacks, baking, beverages, frozen, household'
+const ZONES = 'fridge, freezer, pantry, rack, counter'
+
+const VISION_PROMPT = `You are a grocery product identification engine. Identify the EXACT product shown in this photo${' (use Google Search to verify the real-world product when available)'}.
+Extract: exact brand, full product name, pack size / net weight, category, typical storage zone, and typical shelf life in days (unopened and after opening).
+If you find the product online, include its URL.
+Respond with ONLY a valid JSON object, no markdown:
+{"brand":"","name":"","packSize":"","unit":"g|kg|mL|L|pcs|pack|bottle|jar|can|bag","category":"one of: ${CATEGORIES}","storageZone":"one of: ${ZONES}","shelfLifeUnopenedDays":30,"shelfLifeOpenedDays":3,"url":"","confidence":0.8,"notes":""}`
+
+const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/** Check the internal catalog first — instant, offline, zero API cost. */
+export async function findInCatalog({ barcode, brand, name }) {
+  if (barcode) {
+    const byCode = await db.catalog.where('barcode').equals(String(barcode)).first()
+    if (byCode) return { match: byCode, how: 'barcode' }
+  }
+  const all = await db.catalog.toArray()
+  const n = norm(name)
+  const b = norm(brand)
+  if (n) {
+    // exact-ish name match
+    const hit = all.find((c) => norm(c.name) === n || (b && norm(c.brand) === b && norm(c.name).includes(n)))
+    if (hit) return { match: hit, how: 'name' }
+    // strong substring match (both directions)
+    const partial = all.find((c) => (n.length >= 6 && norm(c.name).includes(n)) || (norm(c.name).length >= 6 && n.includes(norm(c.name))))
+    if (partial) return { match: partial, how: 'name' }
+  }
+  return null
+}
+
+/**
+ * Run the full identification pipeline.
+ * @param {object} o
+ * @param {string} o.image compressed data URL (jpeg)
+ * @param {string} [o.barcode] optional scanned barcode
+ * @param {object} o.settings app settings
+ * @param {(step: string) => void} [o.onStep] progress callback
+ * @returns {Promise<{product: object, source: string, fromCatalog: boolean}>}
+ */
+export async function identifyProduct({ image, barcode, settings, onStep = () => {} }) {
+  // 1) internal catalog
+  onStep('catalog')
+  const found = await findInCatalog({ barcode })
+  if (found) {
+    onStep('done')
+    return { product: { ...found.match }, source: 'Internal catalog (recognized)', fromCatalog: true }
+  }
+
+  // 2) Open Food Facts barcode
+  if (barcode) {
+    onStep('off')
+    const off = await offBarcode(barcode)
+    if (off) {
+      onStep('done')
+      return { product: { ...off }, source: 'Open Food Facts (barcode)', fromCatalog: false }
+    }
+  }
+
+  // 3) Vision AI with grounding (Gemini) — routing + fallback handled by callVision
+  onStep('ai')
+  const order = providerOrder(settings, 'identify')
+  const useGrounding = order.includes('gemini')
+  const { text, provider } = await callVision(settings, 'identify', {
+    image,
+    prompt: VISION_PROMPT,
+    grounding: useGrounding,
+  })
+  const obj = parseJsonLoose(text)
+  if (!obj || !obj.name) throw new Error('AI returned an unreadable product description')
+
+  const product = {
+    barcode: barcode || '',
+    brand: obj.brand || '',
+    name: obj.name,
+    packSize: obj.packSize || '',
+    unit: obj.unit || 'pcs',
+    category: obj.category || '',
+    storageZone: obj.storageZone || 'pantry',
+    shelfLifeUnopenedDays: Number(obj.shelfLifeUnopenedDays) || 30,
+    shelfLifeOpenedDays: Number(obj.shelfLifeOpenedDays) || 3,
+    url: obj.url || '',
+    notes: obj.notes || '',
+    confidence: Number(obj.confidence) || 0,
+  }
+
+  // 4) enrich LM Studio results via Open Food Facts search
+  if (provider === 'lm') {
+    onStep('off-enrich')
+    const results = await offSearch(`${product.brand} ${product.name}`.trim(), 3)
+    const best = results.find((r) => norm(r.name).includes(norm(product.name).slice(0, 12))) || results[0]
+    if (best) {
+      if (!product.url) product.url = best.url
+      if (!product.packSize && best.packSize) product.packSize = best.packSize
+      if (!product.category && best.category) product.category = best.category
+      product.offImage = best.image
+      product.source = 'LM Studio vision + Open Food Facts'
+      return { product, source: product.source, fromCatalog: false }
+    }
+  }
+
+  onStep('done')
+  return {
+    product,
+    source: provider === 'gemini' ? 'Gemini + Google Search' : 'LM Studio vision',
+    fromCatalog: false,
+  }
+}

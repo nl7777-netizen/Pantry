@@ -1,0 +1,86 @@
+// Manual JSON backup / restore (instant, 100% local, no account needed).
+import { db, pruneTombstones, getSettings, setSettings } from '../../db/db.js'
+
+export async function buildExport() {
+  const [zones, shelves, catalog, items, shopping, tombstones] = await Promise.all([
+    db.zones.toArray(),
+    db.shelves.toArray(),
+    db.catalog.toArray(),
+    db.items.toArray(),
+    db.shopping.toArray(),
+    db.tombstones.toArray(),
+  ])
+  const settings = await getSettings()
+  return {
+    v: 1,
+    app: 'pantry',
+    at: Date.now(),
+    data: { zones, shelves, catalog, items, shopping, tombstones },
+    settings,
+  }
+}
+
+export async function downloadBackup() {
+  const state = await buildExport()
+  const blob = new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `pantry-backup-${new Date().toISOString().slice(0, 10)}.json`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
+}
+
+function validate(state) {
+  if (!state || typeof state !== 'object') throw new Error('Not a valid backup file')
+  if (state.app !== 'pantry') throw new Error('This file is not a Pantry backup')
+  const d = state.data
+  if (!d || !Array.isArray(d.items) || !Array.isArray(d.catalog)) throw new Error('Backup file is missing inventory data')
+  return state
+}
+
+/**
+ * Import a backup. merge=true keeps existing records (newer wins),
+ * merge=false replaces everything.
+ */
+export async function importBackup(file, { merge = true } = {}) {
+  const text = await file.text()
+  const state = validate(JSON.parse(text))
+  const d = state.data
+
+  await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.tombstones], async () => {
+    if (!merge) {
+      await db.zones.clear()
+      await db.shelves.clear()
+      await db.catalog.clear()
+      await db.items.clear()
+      await db.shopping.clear()
+      await db.tombstones.clear()
+    } else {
+      const keep = async (coll, rows) => {
+        const existing = await db[coll].toArray()
+        const byId = new Map(existing.map((r) => [r.id, r]))
+        for (const r of rows) {
+          const e = byId.get(r.id)
+          if (e && (e.updatedAt || e.createdAt || 0) > (r.updatedAt || r.createdAt || 0)) continue
+          byId.set(r.id, r)
+        }
+        await db[coll].bulkPut([...byId.values()])
+      }
+      await keep('zones', d.zones || [])
+      await keep('shelves', d.shelves || [])
+      await keep('catalog', d.catalog || [])
+      await keep('items', d.items || [])
+      await keep('shopping', d.shopping || [])
+      await keep('tombstones', d.tombstones || [])
+    }
+    await pruneTombstones()
+  })
+
+  if (state.settings) {
+    await setSettings(state.settings)
+  }
+  return state
+}

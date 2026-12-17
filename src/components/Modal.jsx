@@ -1,0 +1,36 @@
+import React, { useEffect } from 'react'
+import { X } from 'lucide-react'
+
+export default function Modal({ title, onClose, children, wide = false, footer }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose?.()
+    window.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+  }, [onClose])
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center">
+      <div className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]" onClick={onClose} />
+      <div
+        className={`relative w-full ${wide ? 'md:max-w-2xl' : 'md:max-w-md'} max-h-[92dvh] md:max-h-[85dvh] flex flex-col bg-cream rounded-t-3xl md:rounded-3xl shadow-pop animate-popin`}
+      >
+        <div className="flex items-center justify-between px-5 pt-4 pb-2 shrink-0">
+          <h2 className="text-lg font-bold">{title}</h2>
+          <button
+            className="w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center text-ink/50 hover:text-ink"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className="overflow-y-auto px-5 pb-5 grow">{children}</div>
+        {footer && <div className="px-5 py-3 border-t border-creamdark shrink-0 bg-white/60 rounded-b-3xl">{footer}</div>}
+      </div>
+    </div>
+  )
+}
