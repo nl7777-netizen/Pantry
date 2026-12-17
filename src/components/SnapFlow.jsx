@@ -6,7 +6,7 @@ import IconPicker from './IconPicker.jsx'
 import { FoodIcon, categoryById } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
 import { compressImage, makeThumb, blobUrl } from '../services/image.js'
-import { identifyProduct } from '../services/ai/identify.js'
+import { identifyProduct, lookupBarcode } from '../services/ai/identify.js'
 import { saveCatalogRecord } from '../services/inventory.js'
 import { db, uid } from '../db/db.js'
 import { todayStr } from '../utils/freshness.js'
@@ -52,6 +52,42 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
     }
   }
 
+  // Shared tail of the pipeline: fill the confirm form from a result.
+  const applyResult = async (res, image) => {
+    setFromCatalog(Boolean(res.fromCatalog))
+    setSource(res.source)
+    const p = res.product
+    setForm({
+      id: p.id || '',
+      barcode: p.barcode || '',
+      brand: p.brand || '',
+      name: p.name || '',
+      packSize: p.packSize || '',
+      unit: p.unit || 'pcs',
+      category: p.category || '',
+      zone: p.zone || p.storageZone || 'pantry',
+      shelfLifeUnopenedDays: p.shelfLifeUnopenedDays ?? 30,
+      shelfLifeOpenedDays: p.shelfLifeOpenedDays ?? 3,
+      url: p.url || '',
+      iconId: p.iconId || matchIcon(p.name, p.category) || 'box',
+      tint: p.tint || '',
+      thumb: p.thumb || null,
+      qty: 1,
+    })
+    // thumbnail from the photo (or OFF image)
+    try {
+      const src = p.thumb || p.offImage || image
+      if (src) {
+        const blob = await makeThumb(src, 256)
+        setForm((f) => ({ ...f, thumb: blob }))
+        setThumbUrl(blobUrl(blob))
+      }
+    } catch {
+      /* thumb is optional (remote OFF images taint the canvas) */
+    }
+    setPhase('confirm')
+  }
+
   const runPipeline = async (image, code) => {
     setPhase('work')
     setStep('catalog')
@@ -62,36 +98,20 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
         settings,
         onStep: (s) => setStep(s),
       })
-      setFromCatalog(Boolean(res.fromCatalog))
-      setSource(res.source)
-      const p = res.product
-      setForm({
-        id: p.id || '',
-        barcode: p.barcode || code || '',
-        brand: p.brand || '',
-        name: p.name || '',
-        packSize: p.packSize || '',
-        unit: p.unit || 'pcs',
-        category: p.category || '',
-        zone: p.zone || p.storageZone || 'pantry',
-        shelfLifeUnopenedDays: p.shelfLifeUnopenedDays ?? 30,
-        shelfLifeOpenedDays: p.shelfLifeOpenedDays ?? 3,
-        url: p.url || '',
-        iconId: p.iconId || matchIcon(p.name, p.category) || 'box',
-        tint: p.tint || '',
-        thumb: p.thumb || null,
-        qty: 1,
-      })
-      // thumbnail from the photo (or OFF image)
-      try {
-        const src = p.thumb || p.offImage || image
-        const blob = await makeThumb(src, 256)
-        setForm((f) => ({ ...f, thumb: blob }))
-        setThumbUrl(blobUrl(blob))
-      } catch {
-        /* thumb is optional */
-      }
-      setPhase('confirm')
+      await applyResult(res, image)
+    } catch (e) {
+      setError(e.message)
+      setPhase('pick')
+    }
+  }
+
+  // Barcode-only path: catalog + Open Food Facts, no AI needed.
+  const runBarcodeOnly = async (code) => {
+    setPhase('work')
+    setStep('catalog')
+    try {
+      const res = await lookupBarcode(code, (s) => setStep(s))
+      await applyResult(res, null)
     } catch (e) {
       setError(e.message)
       setPhase('pick')
@@ -163,14 +183,22 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
           accept="image/*"
           capture="environment"
           className="hidden"
-          onChange={(e) => handleFile(e.target.files?.[0])}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = '' // allow re-selecting the same file
+            handleFile(f)
+          }}
         />
         <input
           ref={fileRef}
           type="file"
           accept="image/*"
           className="hidden"
-          onChange={(e) => handleFile(e.target.files?.[0])}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = '' // allow re-selecting the same file
+            handleFile(f)
+          }}
         />
         <div className="flex items-center gap-2 mb-3">
           <span className="text-xs font-bold text-ink/50 shrink-0">Barcode</span>
@@ -179,8 +207,16 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
             placeholder="Type or scan (optional)"
             value={barcode}
             onChange={(e) => setBarcode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !photo && barcode.trim()) runBarcodeOnly(barcode.trim())
+            }}
           />
         </div>
+        {barcode.trim() && !photo && (
+          <button className="btn-soft w-full mb-3" onClick={() => runBarcodeOnly(barcode.trim())}>
+            <ScanBarcode size={15} className="text-terra-500" /> Identify by barcode (no photo needed)
+          </button>
+        )}
         {photo && (
           <div className="flex items-center gap-3">
             <img src={photo} alt="Selected" className="w-16 h-16 rounded-xl object-cover ring-1 ring-creamdark" />
@@ -201,7 +237,7 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
               setShowScanner(false)
               setBarcode(code)
               if (photo) runPipeline(photo, code)
-              else toast('Photo ready? Take or upload one to identify it')
+              else runBarcodeOnly(code)
             }}
             onClose={() => setShowScanner(false)}
           />

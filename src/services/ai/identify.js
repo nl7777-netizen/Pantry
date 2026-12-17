@@ -40,6 +40,26 @@ export async function findInCatalog({ barcode, brand, name }) {
 }
 
 /**
+ * Barcode-only lookup (no photo needed): internal catalog → Open Food Facts.
+ * Throws a friendly error when nothing matches so the UI can suggest a photo.
+ */
+export async function lookupBarcode(code, onStep = () => {}) {
+  onStep('catalog')
+  const found = await findInCatalog({ barcode: code })
+  if (found) {
+    onStep('done')
+    return { product: { ...found.match }, source: 'Internal catalog (recognized)', fromCatalog: true }
+  }
+  onStep('off')
+  const off = await offBarcode(code)
+  if (off) {
+    onStep('done')
+    return { product: { ...off }, source: 'Open Food Facts (barcode)', fromCatalog: false }
+  }
+  throw new Error(`No match for barcode “${code}”. Add a photo so the AI can identify it.`)
+}
+
+/**
  * Run the full identification pipeline.
  * @param {object} o
  * @param {string} o.image compressed data URL (jpeg)

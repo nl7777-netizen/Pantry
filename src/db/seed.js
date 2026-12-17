@@ -1,4 +1,4 @@
-import { db, DEFAULT_ZONES, uid } from './db.js'
+import { db, DEFAULT_ZONES, uid, setSettings } from './db.js'
 import { todayStr } from '../utils/freshness.js'
 import { matchIcon, suggestCategory } from '../data/iconMatcher.js'
 
@@ -98,7 +98,8 @@ export async function seedIfEmpty() {
     { id: uid(), name: 'Lemons', qty: 3, unit: 'pcs', iconId: 'lemon', tint: '', category: 'produce', zoneId: 'counter', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
   ])
 
-  await db.settings.put({ key: 'app', value: { seeded: true } })
+  // merge, don't overwrite — a raw put() would wipe existing AI/sync settings
+  await setSettings({ seeded: true })
 }
 
 /** Remove all demo data (and optionally all data) from Settings. */

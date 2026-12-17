@@ -6,6 +6,7 @@ import { fmtQty } from '../utils/units.js'
 import { changeQty, deleteItem } from '../services/inventory.js'
 import { blobUrl } from '../services/image.js'
 import { useToast } from './Toast.jsx'
+import { useUnitsMode } from '../hooks/useUnits.js'
 
 export function FreshnessBadge({ item, compact = false }) {
   const f = freshness(item)
@@ -61,6 +62,7 @@ function Thumb({ item, size = 44 }) {
 
 function QtyControls({ item, onUpdated }) {
   const toast = useToast()
+  const mode = useUnitsMode()
   const [busy, setBusy] = useState(false)
 
   const apply = async (next, opts = {}) => {
@@ -68,7 +70,7 @@ function QtyControls({ item, onUpdated }) {
     setBusy(true)
     try {
       const { item: updated, shoppingAdded } = await changeQty(item.id, next, opts)
-      toast(`${updated.name} → ${fmtQty(updated.qty, updated.unit)}`, {
+      toast(`${updated.name} → ${fmtQty(updated.qty, updated.unit, mode)}`, {
         action: {
           label: 'Undo',
           fn: () => changeQty(item.id, prev.qty, { undoable: false }),
@@ -90,7 +92,7 @@ function QtyControls({ item, onUpdated }) {
       <button className={btn} onClick={() => apply(item.qty - 1)} disabled={busy || item.qty === 0} aria-label="Decrease">
         <Minus size={14} />
       </button>
-      <span className="min-w-[3.4rem] text-center text-sm font-bold tabular-nums">{fmtQty(item.qty, item.unit)}</span>
+      <span className="min-w-[3.4rem] text-center text-sm font-bold tabular-nums">{fmtQty(item.qty, item.unit, mode)}</span>
       <button className={btn} onClick={() => apply(item.qty + 1)} disabled={busy} aria-label="Increase">
         <Plus size={14} />
       </button>
@@ -121,7 +123,10 @@ export function ItemCard({ item, zones = {}, onEdit, onDelete }) {
           <button onClick={() => onEdit?.(live)} className="text-left">
             <p className="font-bold text-sm leading-tight truncate">{live.name}</p>
           </button>
-          {zone && <p className="text-[11px] text-ink/45 truncate">{zone.name}</p>}
+          <p className="text-[11px] text-ink/45 truncate">
+            {zone?.name || '—'}
+            {live.price != null && live.price > 0 && <span className="text-ink/60 font-semibold"> · ${live.price}</span>}
+          </p>
           <div className="mt-1 flex items-center gap-1">
             <FreshnessBadge item={live} />
             {live.opened && live.qty > 0 && (
@@ -163,6 +168,7 @@ export function ItemRow({ item, zones = {}, onEdit, onDelete }) {
           <p className="font-semibold text-sm truncate">{live.name}</p>
           <p className="text-[11px] text-ink/45 truncate">
             {zone?.name || '—'} · {live.expiryDate ? `due ${live.expiryDate}` : 'no date'}
+            {live.price != null && live.price > 0 && <span className="text-ink/60 font-semibold"> · ${live.price}</span>}
           </p>
         </button>
       </div>
@@ -178,16 +184,20 @@ export function ItemRow({ item, zones = {}, onEdit, onDelete }) {
 /** Quick-consume presets (Used half / Finished) shown inside the edit sheet. */
 export function ConsumePresets({ item, onDone }) {
   const toast = useToast()
-  const half = Math.max(1, Math.round(item.qty / 2))
+  const mode = useUnitsMode()
+  // Fractional units (g/kg/mL/L) can use half of a single unit; countable
+  // units (pcs/pack/…) only make sense with 2 or more.
+  const weighable = ['g', 'kg', 'mL', 'L'].includes(item.unit)
+  const half = Math.round((item.qty / 2) * 100) / 100
   return (
     <div className="grid grid-cols-2 gap-2">
       <button
         className="btn-soft text-xs"
-        disabled={item.qty <= 1}
+        disabled={item.qty < 1 || (item.qty <= 1 && !weighable)}
         onClick={async () => {
           const prev = item.qty
           const { item: updated } = await changeQty(item.id, half, { markOpened: true })
-          toast(`${updated.name}: used half (${fmtQty(half, updated.unit)} left)`, {
+          toast(`${updated.name}: used half (${fmtQty(half, updated.unit, mode)} left)`, {
             action: { label: 'Undo', fn: () => changeQty(item.id, prev, { undoable: false }) },
           })
           onDone?.(updated)

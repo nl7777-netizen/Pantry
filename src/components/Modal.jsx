@@ -1,16 +1,31 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 
+// Stack of open modal ids so Escape only closes the topmost one
+// (previously every open modal closed at once — e.g. the icon picker
+// closed the item form behind it too).
+const modalStack = []
+let modalSeq = 0
+
 export default function Modal({ title, onClose, children, wide = false, footer }) {
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose?.()
+    const id = ++modalSeq
+    modalStack.push(id)
+    const onKey = (e) => {
+      if (e.key === 'Escape' && modalStack[modalStack.length - 1] === id) onCloseRef.current?.()
+    }
     window.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
     return () => {
+      const i = modalStack.indexOf(id)
+      if (i !== -1) modalStack.splice(i, 1)
       window.removeEventListener('keydown', onKey)
       document.body.style.overflow = ''
     }
-  }, [onClose])
+  }, [])
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center">
