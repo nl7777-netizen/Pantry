@@ -30,7 +30,6 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
     qty: item?.qty ?? 1,
     unit: item?.unit || 'pcs',
     zoneId: item?.zoneId || zones[0]?.id || 'pantry',
-    shelfId: item?.shelfId || '',
     purchaseDate: item?.purchaseDate || todayStr(0),
     expiryDate: item?.expiryDate || '',
     opened: item?.opened || false,
@@ -73,19 +72,6 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
     setThumbPreview(u)
     return () => URL.revokeObjectURL(u)
   }, [form.thumb])
-
-  const [shelves, setShelves] = useState([])
-  useEffect(() => {
-    let live = true
-    db.shelves
-      .where('zoneId')
-      .equals(form.zoneId)
-      .toArray()
-      .then((s) => live && setShelves(s))
-    return () => {
-      live = false
-    }
-  }, [form.zoneId])
 
   const pickCatalog = (c) => {
     setCatalog([])
@@ -134,7 +120,7 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
     if (!form.name.trim()) return toast('Name is required')
     const rec = {
       ...form,
-      shelfId: form.shelfId || null,
+      shelfId: null, // shelves removed in the 3-zone simplification
       qty: Math.max(0, Number(form.qty) || 0),
       lowStock: Math.max(0, Number(form.lowStock) || 0),
       updatedAt: Date.now(),
@@ -264,18 +250,9 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
         </label>
         <label className="text-xs font-bold text-ink/50">
           Storage zone
-          <select className="field mt-1" value={form.zoneId} onChange={(e) => { setF('zoneId', e.target.value); setF('shelfId', '') }}>
+          <select className="field mt-1" value={form.zoneId} onChange={(e) => setF('zoneId', e.target.value)}>
             {zones.map((z) => (
               <option key={z.id} value={z.id}>{z.name}</option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-bold text-ink/50">
-          Sub-shelf
-          <select className="field mt-1" value={form.shelfId} onChange={(e) => setF('shelfId', e.target.value)}>
-            <option value="">— none —</option>
-            {shelves.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
         </label>

@@ -57,6 +57,10 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
     setFromCatalog(Boolean(res.fromCatalog))
     setSource(res.source)
     const p = res.product
+    // only the three canonical zones are allowed; anything else (stale AI
+    // output, old catalog rows) falls back to Pantry
+    const z0 = p.zone || p.storageZone || 'pantry'
+    const zone = !zones.length || zones.some((zn) => zn.id === z0) ? z0 : 'pantry'
     setForm({
       id: p.id || '',
       barcode: p.barcode || '',
@@ -65,7 +69,7 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
       packSize: p.packSize || '',
       unit: p.unit || 'pcs',
       category: p.category || '',
-      zone: p.zone || p.storageZone || 'pantry',
+      zone,
       shelfLifeUnopenedDays: p.shelfLifeUnopenedDays ?? 30,
       shelfLifeOpenedDays: p.shelfLifeOpenedDays ?? 3,
       url: p.url || '',
