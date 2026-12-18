@@ -9,6 +9,7 @@ import { matchIcon } from '../data/iconMatcher.js'
 import { db, uid } from '../db/db.js'
 import { todayStr, addDays, fmtDate } from '../utils/freshness.js'
 import { UNITS, unitLabel } from '../utils/units.js'
+import { rankCatalog } from '../utils/quickPick.js'
 import { deleteItem } from '../services/inventory.js'
 import { useToast } from './Toast.jsx'
 
@@ -21,6 +22,8 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
   const [showIconPicker, setShowIconPicker] = useState(false)
   const [catQuery, setCatQuery] = useState('')
   const [catalog, setCatalog] = useState([])
+  const [catActive, setCatActive] = useState(-1)
+  const [catSearched, setCatSearched] = useState(false)
   const [form, setForm] = useState(() => ({
     catalogId: item?.catalogId || '',
     name: item?.name || '',
@@ -53,15 +56,32 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
     })
   }
 
-  // Catalog quick-pick results
+  // Catalog quick-pick results — ranked by match quality (exact → prefix →
+  // contains → brand/barcode → close spelling), with the top match
+  // preselected so Enter can pick it.
   useEffect(() => {
     const t = norm(catQuery)
-    if (t.length < 2) return setCatalog([])
+    if (t.length < 2) {
+      setCatalog([])
+      setCatSearched(false)
+      setCatActive(-1)
+      return
+    }
+    let cancelled = false
+    setCatSearched(false)
     db.catalog
-      .filter((c) => norm(c.name).includes(t) || norm(c.brand).includes(t) || (c.barcode && c.barcode.includes(t)))
-      .limit(6)
       .toArray()
-      .then(setCatalog)
+      .then((all) => {
+        if (cancelled) return
+        const ranked = rankCatalog(all, t)
+        setCatalog(ranked)
+        setCatSearched(true)
+        setCatActive(ranked.length ? 0 : -1)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [catQuery])
 
   // Object-URL preview of the saved product photo (icon-button & picker preview).
@@ -175,15 +195,32 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
               placeholder="Quick-pick from catalog (2+ chars)…"
               value={catQuery}
               onChange={(e) => setCatQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (!catalog.length) return
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  setCatActive((i) => (i + 1) % catalog.length)
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  setCatActive((i) => (i - 1 + catalog.length) % catalog.length)
+                } else if (e.key === 'Enter' && catalog[catActive]) {
+                  e.preventDefault()
+                  pickCatalog(catalog[catActive])
+                }
+              }}
             />
           </div>
           {catalog.length > 0 && (
             <div className="mt-1.5 rounded-xl overflow-hidden border border-creamdark bg-white">
-              {catalog.map((c) => (
+              {catalog.map((c, i) => (
                 <button
+                  type="button"
                   key={c.id}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-creamdark/40 text-left border-b border-creamdark last:border-0"
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 text-left border-b border-creamdark last:border-0 ${
+                    i === catActive ? 'bg-creamdark/60' : 'hover:bg-creamdark/40'
+                  }`}
                   onClick={() => pickCatalog(c)}
+                  onMouseEnter={() => setCatActive(i)}
                 >
                   <FoodIcon iconId={c.iconId} tint={c.tint} size={30} />
                   <span className="min-w-0 flex-1">
@@ -196,6 +233,14 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
                 </button>
               ))}
             </div>
+          )}
+          {catSearched && !catalog.length && (
+            <p className="mt-1.5 text-[11px] text-ink/40">
+              No catalog match — saving will add “{catQuery.trim()}” as a new item.
+            </p>
+          )}
+          {catalog.length > 0 && (
+            <p className="mt-1 text-[10px] text-ink/35">↑↓ browse · Enter picks the highlighted item</p>
           )}
         </div>
       )}
