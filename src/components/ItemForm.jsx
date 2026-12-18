@@ -145,23 +145,31 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
       lowStock: Math.max(0, Number(form.lowStock) || 0),
       updatedAt: Date.now(),
     }
-    if (isEdit) {
-      await db.items.update(item.id, rec)
-      toast(`${rec.name} updated`)
-    } else {
-      await db.items.add({ id: uid(), createdAt: Date.now(), ...rec })
-      toast(`${rec.name} added`)
+    try {
+      if (isEdit) {
+        await db.items.update(item.id, rec)
+        toast(`${rec.name} updated`)
+      } else {
+        await db.items.add({ id: uid(), createdAt: Date.now(), ...rec })
+        toast(`${rec.name} added`)
+      }
+      onSaved?.()
+      onClose()
+    } catch (e) {
+      toast(`Could not save: ${e.message}`)
     }
-    onSaved?.()
-    onClose()
   }
 
   const remove = async () => {
     if (!window.confirm(`Delete "${item.name}"?`)) return
-    await deleteItem(item)
-    toast(`${item.name} deleted`)
-    onSaved?.()
-    onClose()
+    try {
+      await deleteItem(item)
+      toast(`${item.name} deleted`)
+      onSaved?.()
+      onClose()
+    } catch (e) {
+      toast(`Could not delete: ${e.message}`)
+    }
   }
 
   return (
