@@ -69,7 +69,7 @@ export default function BarcodeScanner({ onScan, onClose }) {
 
   return (
     <Modal title="Scan a barcode" onClose={onClose}>
-      <div className="rounded-2xl overflow-hidden bg-ink/90 aspect-[4/3] flex items-center justify-center">
+      <div className="relative rounded-2xl overflow-hidden bg-ink/90 aspect-[4/3] flex items-center justify-center">
         <div id="pantry-bc-region" className="w-full h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover" />
         {error && (
           <div className="absolute inset-0 flex items-center justify-center p-6 bg-ink/85">
