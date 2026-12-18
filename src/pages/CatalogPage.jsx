@@ -63,13 +63,16 @@ export default function CatalogPage() {
     if (!target) return
     if (!window.confirm(`Merge duplicates into “${target.name}”?\nItems will keep pointing at the winner; other catalog entries with the same barcode/name get folded in.`)) return
     const tName = norm(target.name)
-    const dups = catalog.filter((c) => c.id !== target.id && (norm(c.name) === tName || (c.barcode && c.barcode && c.barcode === target.barcode)))
+    const dups = catalog.filter((c) => c.id !== target.id && (norm(c.name) === tName || (c.barcode && c.barcode === target.barcode)))
     if (!dups.length) return toast('No duplicates found to merge')
-    await db.transaction('rw', [db.catalog, db.items, db.shopping], async () => {
+    await db.transaction('rw', [db.catalog, db.items, db.shopping, db.tombstones], async () => {
       for (const d of dups) {
         await db.items.where('catalogId').equals(d.id).modify({ catalogId: target.id })
         await db.shopping.where('catalogId').equals(d.id).modify({ catalogId: target.id })
         await db.catalog.delete(d.id)
+        // Tombstone the folded duplicate: without it a Gist sync would merge
+        // the row straight back from the other device's copy.
+        await db.tombstones.put({ id: d.id, coll: 'catalog', at: Date.now() })
       }
       await db.catalog.update(target.id, { updatedAt: Date.now() })
     })
