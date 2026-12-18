@@ -3,7 +3,57 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-18 (latest) — View toggle restored + Australian localisation
+## 2026-12-18 (latest) — Full debug audit: 16 fixes shipped live
+
+Deep audit of the whole app (services, sync, PWA, pages), triaged into
+critical/major/minor, every actionable finding fixed and shipped. 16 commits
+(`e0c1a37` → `1bbc10f`), one per logical change:
+
+- **PWA/service worker** (`9da6779`): versioned the shell cache
+  (`pantry-shell-v3`) and added a `pruneStaleAssets` step that deletes cached
+  asset chunks no longer referenced by the new shell — old caches could serve
+  dead chunks after a deploy. Navigation fallback now stale-while-revalidate.
+- **Gist sync** (3 fixes): receipt photos captured between syncs are no longer
+  lost when the sync transaction clears the receipts table (`0852152` —
+  snapshot photos before clearing, re-attach by id); gist updates use PATCH,
+  the documented GitHub verb, instead of POST (`5780a68`); tombstones are
+  pruned to the 30-day cutoff before push so the gist stays bounded
+  (`8a7edc7`).
+- **Sync correctness** (`5e03fe4`): checking/unchecking a shopping item now
+  stamps `updatedAt`, so a concurrent merge keeps the newest checked state
+  instead of silently reverting it.
+- **Seed/clear-demo-data** (`d2d2e72`): `seedIfEmpty` gates on the persisted
+  `seeded` flag; clearing demo data tombstones the rows and sets `seeded`, so
+  demo data never resurrects on next launch.
+- **Catalog** (`b8f5723`, `5d51d54`): merging same-barcode duplicates now
+  writes tombstones for the deleted rows (sync can't resurrect them);
+  re-scanning a barcode keeps the product photo already on the row instead of
+  overwriting it with null.
+- **Open Food Facts** (`b936c06`): name search migrated from the legacy
+  `cgi/search.pl` (503s for anonymous clients — search silently returned
+  nothing) to `api/v2/search`, which works anonymously and honours page size.
+  Verified live. Barcode lookup already used v2.
+- **Images** (`f8561dc`, `79757cd`): canvas is white-filled before JPEG encode
+  (transparent PNGs were encoding with a black background, corrupting AI
+  vision input and thumbs); SnapFlow now revokes replaced thumbnail object
+  URLs instead of leaking one per re-identify.
+- **Backup import** (`ef1c714`): sync credentials (`sync.gistId/token`) are
+  stripped from imported backup files — an old export can no longer re-point
+  the device at a stale gist.
+- **AI assistant** (`fba1894`, `1bbc10f`): offline idea matching is
+  whole-word now ('egg' no longer matches "Eggplant", 'pea' no longer matches
+  "Peanut Butter"); the page loads saved dietary/time preferences before
+  rendering (the useState initializers ran before async settings arrived,
+  showing empty prefs and overwriting them on Generate).
+- **Scanner** (`79ffad2`): barcode error overlay anchored to the camera
+  container. **Test** (`32240f4`): stale interaction assertion updated for
+  the Australian seed data.
+- Verification: `npm run build` green; `verify-interactions.mjs` **17/17
+  PASS**; `verify-dom.mjs` clean on every route (no console errors, no
+  exceptions); pushed to `main`; live bundle verified
+  (`index-6ScCs_OS.js`, contains the new `page_size=` marker).
+
+## 2026-12-18 — View toggle restored + Australian localisation
 
 Two requests shipped in one session:
 
