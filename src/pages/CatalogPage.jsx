@@ -222,15 +222,22 @@ function CatalogEditor({ record, zones, onSaved, onClose }) {
 
   const save = async () => {
     if (!f.name.trim()) return toast('Name is required')
-    await db.catalog.put({
-      ...f,
-      thumb: record?.thumb || null,
-      source: record?.source || 'manual',
-      createdAt: record?.createdAt || Date.now(),
-      updatedAt: Date.now(),
-      lastUsed: record?.lastUsed || Date.now(),
-    })
-    onSaved()
+    try {
+      await db.catalog.put({
+        ...f,
+        // `id` is the primary key (not auto-increment): without this every
+        // manual "New" product saved with PK '' and overwrote the previous one.
+        id: f.id || uid(),
+        thumb: record?.thumb || null,
+        source: record?.source || 'manual',
+        createdAt: record?.createdAt || Date.now(),
+        updatedAt: Date.now(),
+        lastUsed: record?.lastUsed || Date.now(),
+      })
+      onSaved()
+    } catch (e) {
+      toast(`Could not save: ${e.message}`)
+    }
   }
 
   return (
