@@ -20,7 +20,7 @@ Respond with ONLY a valid JSON object, no markdown:
  * @returns {Promise<{store: string, date: string, total: number, provider: string, lines: Array<{name, qty, unit, price}>}>}
  */
 export async function extractReceipt({ image, settings }) {
-  const { text, provider } = await callVision(settings, 'receipt', {
+  const { text, provider, fellBackFrom, fellBackError } = await callVision(settings, 'receipt', {
     image,
     prompt: RECEIPT_PROMPT,
     grounding: false,
@@ -40,6 +40,8 @@ export async function extractReceipt({ image, settings }) {
     date: String(obj.date || '').trim(),
     total: Math.round((Number(obj.total) || 0) * 100) / 100,
     provider,
+    fellBackFrom,
+    fellBackError,
     lines,
   }
 }

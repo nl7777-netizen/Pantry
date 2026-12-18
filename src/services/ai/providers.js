@@ -167,21 +167,29 @@ export function noProviderError() {
   )
 }
 
+/** Fallback metadata for a call that succeeded after earlier providers failed. */
+const fallbackInfo = (failures) =>
+  failures.length
+    ? { fellBackFrom: failures[0].id, fellBackError: friendlyError(failures[0].error) }
+    : {}
+
 /**
  * Run a text task with automatic fallback across providers.
- * @returns {Promise<{text: string, provider: 'lm'|'gemini'}>}
+ * @returns {Promise<{text: string, provider: 'lm'|'gemini', fellBackFrom?, fellBackError?}>}
+ * fellBackFrom/fellBackError are set when the primary provider failed and a
+ * later one answered, so the UI can tell the user instead of failing silently.
  */
 export async function callText(settings, task, { messages, grounding = false }) {
   const order = providerOrder(settings, task)
   if (!order.length) throw noProviderError()
-  let lastErr
+  const failures = []
   for (const p of order) {
     try {
       if (p === 'lm') {
         const model = settings.ai.lm.chatModel
         if (!model) throw new Error('No chat model selected for the local LLM')
         const text = await lmChat(settings.ai.lm, { model, messages })
-        return { text, provider: 'lm' }
+        return { text, provider: 'lm', ...fallbackInfo(failures) }
       }
       const model = settings.ai.gemini.customModel || settings.ai.gemini.model
       const contents = [
@@ -191,12 +199,12 @@ export async function callText(settings, task, { messages, grounding = false }) 
         },
       ]
       const text = await geminiChat(settings.ai.gemini, { model, contents, grounding })
-      return { text, provider: 'gemini' }
+      return { text, provider: 'gemini', ...fallbackInfo(failures) }
     } catch (e) {
-      lastErr = e
+      failures.push({ id: p, error: e })
     }
   }
-  throw new Error(`All providers failed. Last error: ${friendlyError(lastErr)}`)
+  throw new Error(`All providers failed. Last error: ${friendlyError(failures[failures.length - 1]?.error)}`)
 }
 
 /**
@@ -206,14 +214,14 @@ export async function callText(settings, task, { messages, grounding = false }) 
 export async function callVision(settings, task, { image, prompt, grounding = false }) {
   const order = providerOrder(settings, task)
   if (!order.length) throw noProviderError()
-  let lastErr
+  const failures = []
   for (const p of order) {
     try {
       if (p === 'lm') {
         const model = settings.ai.lm.visionModel
         if (!model) throw new Error('No vision model selected for the local LLM')
         const text = await lmVision(settings.ai.lm, { model, image, prompt })
-        return { text, provider: 'lm' }
+        return { text, provider: 'lm', ...fallbackInfo(failures) }
       }
       const model = settings.ai.gemini.customModel || settings.ai.gemini.model
       const contents = [
@@ -240,12 +248,12 @@ export async function callVision(settings, task, { image, prompt, grounding = fa
       } else {
         text = await geminiChat(settings.ai.gemini, { model, contents, grounding })
       }
-      return { text, provider: 'gemini', grounded }
+      return { text, provider: 'gemini', grounded, ...fallbackInfo(failures) }
     } catch (e) {
-      lastErr = e
+      failures.push({ id: p, error: e })
     }
   }
-  throw new Error(`All vision providers failed. Last error: ${friendlyError(lastErr)}`)
+  throw new Error(`All vision providers failed. Last error: ${friendlyError(failures[failures.length - 1]?.error)}`)
 }
 
 /** Extract the first JSON object from an LLM reply (handles code fences & chatter). */
@@ -267,4 +275,26 @@ export function parseJsonLoose(text) {
       return null
     }
   }
+}
+
+/** Human-readable provider name for user-facing messages. */
+export const providerName = (id) => (id === 'lm' ? 'Local LLM' : id === 'gemini' ? 'Gemini' : String(id || ''))
+
+/**
+ * Turn a provider failure into an actionable hint. The three classic traps:
+ *  - a phone/other device with a 127.0.0.1 base URL (points at the wrong machine)
+ *  - an HTTPS page (GitHub Pages) calling an http:// server (mixed content)
+ *  - no model selected for the local provider in this browser
+ */
+export function fallbackHint(err) {
+  const m = String(err?.message || err || '')
+  if (/No chat model selected|No vision model selected/i.test(m))
+    return 'Pick a model under Settings → AI & Connection → Local LLM, then press Save.'
+  if (/Network unreachable|Failed to fetch|Load failed/i.test(m)) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : ''
+    if (/^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(host))
+      return 'The local LLM server could not be reached — is Brilliance (Radiance) running on this PC?'
+    return 'The local LLM could not be reached from this device. On a phone or another PC, the base URL must be this page\'s address (Settings → Local LLM → "Use this page\'s address"): 127.0.0.1 only works on the PC itself, and HTTPS pages cannot call http:// servers.'
+  }
+  return m
 }

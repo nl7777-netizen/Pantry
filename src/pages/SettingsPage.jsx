@@ -151,6 +151,13 @@ function AiHubForm({ s }) {
             Use this page's address (/v1) — LAN/phone setup
           </button>
         )}
+        {isLanOrigin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(lm.baseUrl || '') && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+            Heads-up: this page is served from <b>{window.location.host}</b>, not localhost — <code>127.0.0.1</code> points at
+            <i>this</i> device, so a phone can't reach the PC's LLM server through it. Tap the button above to use this page's
+            address instead.
+          </p>
+        )}
         <label className="block text-xs font-bold text-ink/50">
           API key <span className="font-normal text-ink/35">(optional locally)</span>
           <input type="password" className="field mt-1" value={lm.key} onChange={(e) => setLm((x) => ({ ...x, key: e.target.value }))} placeholder="leave empty for local servers" />
@@ -190,6 +197,16 @@ function AiHubForm({ s }) {
               </select>
             </label>
           </div>
+        )}
+        {Object.values(routing).includes('lm') && (!lm.chatModel || !lm.visionModel) && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+            {(!lm.chatModel && !lm.visionModel)
+              ? 'No models selected yet'
+              : !lm.chatModel
+                ? 'No text/chat model selected yet'
+                : 'No vision model selected yet'}{' '}
+            — tasks routed to the Local LLM will fall back to the other provider until you fetch models, pick one, and press Save.
+          </p>
         )}
         <div className="rounded-xl bg-creamdark/50 p-3 text-[11px] leading-relaxed text-ink/60">
           <b>On this PC:</b> the Brilliance (Radiance) server listens at <code>http://127.0.0.1:8000/v1</code> — the default above.

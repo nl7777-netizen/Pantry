@@ -91,7 +91,7 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
   onStep('ai')
   const order = providerOrder(settings, 'identify')
   const useGrounding = order.includes('gemini')
-  const { text, provider, grounded } = await callVision(settings, 'identify', {
+  const { text, provider, grounded, fellBackFrom, fellBackError } = await callVision(settings, 'identify', {
     image,
     prompt: VISION_PROMPT,
     grounding: useGrounding,
@@ -123,7 +123,7 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
       if (!product.packSize && best.packSize) product.packSize = best.packSize
       product.offImage = best.image
       product.source = 'Local AI vision + Open Food Facts'
-      return { product, source: product.source, fromCatalog: false }
+      return { product, source: product.source, fromCatalog: false, provider, fellBackFrom, fellBackError }
     }
   }
 
@@ -137,5 +137,8 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
           : 'Gemini vision'
         : 'Local AI vision',
     fromCatalog: false,
+    provider,
+    fellBackFrom,
+    fellBackError,
   }
 }

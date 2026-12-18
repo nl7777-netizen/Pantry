@@ -7,6 +7,7 @@ import { FoodIcon } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
 import { compressImage, makeThumb, blobUrl } from '../services/image.js'
 import { identifyProduct, lookupBarcode } from '../services/ai/identify.js'
+import { providerName, fallbackHint } from '../services/ai/providers.js'
 import { saveCatalogRecord } from '../services/inventory.js'
 import { db, uid } from '../db/db.js'
 import { todayStr } from '../utils/freshness.js'
@@ -60,6 +61,9 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
   const applyResult = async (res, image) => {
     setFromCatalog(Boolean(res.fromCatalog))
     setSource(res.source)
+    if (res.fellBackFrom) {
+      toast(`${providerName(res.fellBackFrom)} failed — ${res.provider === 'lm' ? 'Local AI' : 'Gemini'} identified the product instead. ${fallbackHint(res.fellBackError)}`, { timeout: 12000 })
+    }
     const p = res.product
     // only the three canonical zones are allowed; anything else (stale AI
     // output, old catalog rows) falls back to Pantry

@@ -5,6 +5,7 @@ import { db } from '../db/db.js'
 import { getSettings, setSettings } from '../db/db.js'
 import { freshness } from '../utils/freshness.js'
 import { generateIdeas } from '../services/ai/recipes.js'
+import { providerName, fallbackHint } from '../services/ai/providers.js'
 import { ensureShoppingEntry } from '../services/inventory.js'
 import { useToast } from '../components/Toast.jsx'
 
@@ -48,6 +49,10 @@ function AssistantForm({ settings, items }) {
       const res = await generateIdeas({ items: inStock, dietary, maxTime, request, settings })
       setResult(res)
       if (res.warning) toast(`AI unavailable — showing offline suggestions (${res.warning.slice(0, 80)}…)`, { timeout: 6000 })
+      if (res.fellBackFrom) {
+        const used = res.provider === 'gemini' ? 'Gemini' : 'Local AI'
+        toast(`${providerName(res.fellBackFrom)} failed — ${used} answered instead. ${fallbackHint(res.fellBackError)}`, { timeout: 12000 })
+      }
     } catch (e) {
       toast(`Could not generate ideas: ${e.message}`)
     } finally {

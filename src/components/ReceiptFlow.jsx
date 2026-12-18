@@ -5,7 +5,7 @@ import {
 import Modal from './Modal.jsx'
 import { compressImage } from '../services/image.js'
 import { extractReceipt } from '../services/ai/receipts.js'
-import { providerOrder } from '../services/ai/providers.js'
+import { providerOrder, providerName, fallbackHint } from '../services/ai/providers.js'
 import { addReceiptLinesToStock, addReceiptLinesToShopping } from '../services/inventory.js'
 import { db, uid } from '../db/db.js'
 import { UNITS } from '../utils/units.js'
@@ -59,6 +59,9 @@ export default function ReceiptFlow({ zones = [], settings, onDone, onClose }) {
       setTotal(res.total)
       setLines(res.lines)
       setSource(res.provider === 'gemini' ? 'Gemini AI' : 'Local AI')
+      if (res.fellBackFrom) {
+        toast(`${providerName(res.fellBackFrom)} failed — ${res.provider === 'gemini' ? 'Gemini' : 'Local AI'} read the receipt instead. ${fallbackHint(res.fellBackError)}`, { timeout: 12000 })
+      }
       setPhase('confirm')
     } catch (e) {
       setError(e.message)

@@ -110,7 +110,7 @@ export async function generateIdeas({ items, dietary, maxTime, request, settings
   const stock = stockSummary(items)
   onStep('thinking')
   try {
-    const { text, provider } = await callText(settings, 'recipes', {
+    const { text, provider, fellBackFrom, fellBackError } = await callText(settings, 'recipes', {
       messages: [{ role: 'user', content: PROMPT(stock, dietary, request, maxTime) }],
       grounding: false,
     })
@@ -125,7 +125,7 @@ export async function generateIdeas({ items, dietary, maxTime, request, settings
       }))
     if (!ideas.length) throw new Error('No usable ideas in the AI response')
     onStep('done')
-    return { ideas, provider }
+    return { ideas, provider, fellBackFrom, fellBackError }
   } catch (e) {
     onStep('fallback')
     const local = localIdeas(items)
