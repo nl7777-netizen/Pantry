@@ -46,6 +46,34 @@ out-of-order Undo toasts restoring stale quantities (design tradeoff);
 US customary fl oz/cups in an AU-locale app (product decision); no eggplant/
 raspberry icons (data gap → box fallback).
 
+## 2026-12-19 — Fix: shopping-list adds silently failing (corrupt rows)
+
+User-reported: pressing **Add** on the shopping list did nothing — no row, no
+toast. Root cause: a `shopping` row whose `name` was missing or non-string
+(arrived verbatim via Gist sync / backup import) made
+`ensureShoppingEntry()`'s name-dedupe filter throw
+`TypeError: … undefined (reading 'toLowerCase')`; `add()` had no error
+handling, so every add failed silently. The same landmine sat in the
+suggested-chips filter (page-render crash risk), and `restockPurchased()`
+copied corrupt names verbatim into `items`.
+
+- `src/db/shoppingRepair.js` (new): pure helper — trims/validates names in
+  place, stringifies numeric names, recovers a name via `catalogId` lookup,
+  else an `'Item'` placeholder. Never deletes rows, so sync can't lose a
+  valid same-id row on another device.
+- `db.js` **v5 migration** heals existing nameless rows on disk.
+- `gist.js` / `backup.js` repair incoming rows before they land.
+- `inventory.js`: null-safe dedupe (reuses `norm()`), placeholder names, and
+  legacy rows healed before `restockPurchased()` copies them into items.
+- `ShoppingList.jsx`: String-guarded suggested filter; `add()` /
+  `addSuggested()` surface errors via toast (`Could not add "…": …`).
+- Tests: 9/9 unit (`scripts/unit-shopping-repair.mjs`, new) + 4 CDP
+  interaction tests (renders with corrupt row present; add succeeds; row +
+  toast visible; zero exceptions) — suite now 28, all green. Original repro
+  (plant nameless row, add "Real Jam") re-verified against the production
+  bundle: previously silent TypeError, now adds cleanly. Shipped in deploy
+  `index-kJXdG0Ev.js` (commit deb3e82; fix string confirmed in live bundle).
+
 ## 2026-12-19 — Clear pantry & shopping list (with warning)
 
 New destructive action in Settings → Data: **"Clear pantry & shopping list"**
