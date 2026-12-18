@@ -87,7 +87,19 @@ function deepMerge(base, patch) {
 
 export async function getSettings() {
   const row = await db.settings.get(SETTINGS_KEY)
-  return deepMerge(DEFAULT_SETTINGS, row?.value || {})
+  const saved = row?.value || {}
+  const s = deepMerge(DEFAULT_SETTINGS, saved)
+  // One-time migration (2026-12-18): the bundled default used to be
+  // gemini-2.5-flash. Move devices still sitting on that exact old default to
+  // the current recommended free-tier model. Gated by a flag written into the
+  // row so an explicit later choice of 2.5-flash is never overridden.
+  const g = saved.ai?.gemini
+  if (g && g.model === 'gemini-2.5-flash' && !g.customModel && !g.modelMigration) {
+    s.ai.gemini.model = 'gemini-flash-lite-latest'
+    s.ai.gemini.modelMigration = true
+    await db.settings.put({ key: SETTINGS_KEY, value: s })
+  }
+  return s
 }
 
 export async function setSettings(patch) {

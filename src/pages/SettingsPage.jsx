@@ -44,6 +44,11 @@ export default function SettingsPage() {
 
 /* ═══════════════════ AI & Connection Hub ═══════════════════ */
 
+// Preset model choices shown without needing "List models" (which resets on
+// every remount). The saved value is always added as an option below so the
+// select can never lose track of what is stored.
+const PRESET_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']
+
 function AiHub({ settings }) {
   // Settings arrive async (IndexedDB) — don't render the forms until they do,
   // or the useState initializers would see an empty object.
@@ -215,10 +220,13 @@ function AiHubForm({ s }) {
           <label className="block text-xs font-bold text-ink/50">
             Model (fast vision/search)
             <select className="field mt-1" value={gemini.model} onChange={(e) => setGemini((x) => ({ ...x, model: e.target.value, customModel: '' }))}>
-              <option value="gemini-2.5-flash">gemini-2.5-flash (recommended)</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-              {gmModels.map((m) => <option key={m}>{m}</option>)}
+              {PRESET_MODELS.map((m) => (
+                <option key={m} value={m}>{m === PRESET_MODELS[0] ? `${m} (recommended)` : m}</option>
+              ))}
+              {gmModels.filter((m) => !PRESET_MODELS.includes(m)).map((m) => <option key={m} value={m}>{m}</option>)}
+              {![...PRESET_MODELS, ...gmModels].includes(gemini.model) && (
+                <option value={gemini.model}>{gemini.model} (saved)</option>
+              )}
             </select>
           </label>
           <label className="block text-xs font-bold text-ink/50">
