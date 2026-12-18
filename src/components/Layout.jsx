@@ -1,13 +1,11 @@
 import React from 'react'
 import { NavLink } from 'react-router-dom'
-import { Home, Package, ShoppingCart, ChefHat, Settings, Warehouse } from 'lucide-react'
+import { Package, ShoppingCart, ChefHat, Settings, Warehouse } from 'lucide-react'
 
 const NAV = [
-  { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/inventory', label: 'Stock', icon: Package },
+  { to: '/', label: 'Stock', icon: Package, end: true },
   { to: '/shopping', label: 'Shopping', icon: ShoppingCart },
   { to: '/assistant', label: 'Cook', icon: ChefHat },
-  { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
 function Logo() {
@@ -45,13 +43,31 @@ export default function Layout({ children }) {
               </NavLink>
             ))}
           </nav>
+          <NavLink
+            to="/settings"
+            aria-label="Settings"
+            className={({ isActive }) =>
+              `ml-auto p-2 rounded-xl transition ${isActive ? 'bg-terra-500 text-white shadow-card' : 'text-ink/45 hover:bg-white hover:text-ink'}`
+            }
+          >
+            <Settings size={18} />
+          </NavLink>
         </div>
       </header>
 
       {/* Mobile header */}
       <header className="md:hidden sticky top-0 z-40 bg-cream/90 backdrop-blur border-b border-creamdark pt-safe">
-        <div className="px-4 h-14 flex items-center">
+        <div className="px-4 h-14 flex items-center justify-between">
           <Logo />
+          <NavLink
+            to="/settings"
+            aria-label="Settings"
+            className={({ isActive }) =>
+              `p-2 rounded-xl transition ${isActive ? 'bg-terra-500 text-white shadow-card' : 'text-ink/45 hover:bg-white hover:text-ink'}`
+            }
+          >
+            <Settings size={18} />
+          </NavLink>
         </div>
       </header>
 
@@ -59,7 +75,7 @@ export default function Layout({ children }) {
 
       {/* Mobile bottom nav */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-creamdark pb-safe">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-3">
           {NAV.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}

@@ -2,7 +2,6 @@ import React from 'react'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import { ToastProvider } from './components/Toast.jsx'
-import Dashboard from './pages/Dashboard.jsx'
 import Inventory from './pages/Inventory.jsx'
 import ShoppingList from './pages/ShoppingList.jsx'
 import CatalogPage from './pages/CatalogPage.jsx'
@@ -16,7 +15,8 @@ export default function App() {
       <HashRouter>
         <Layout>
           <Routes>
-            <Route path="/" element={<Dashboard />} />
+            {/* Stock is the home screen; /inventory kept as an alias for old bookmarks */}
+            <Route path="/" element={<Inventory />} />
             <Route path="/inventory" element={<Inventory />} />
             <Route path="/shopping" element={<ShoppingList />} />
             <Route path="/catalog" element={<CatalogPage />} />
