@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Search, Check, Camera, ImageIcon } from 'lucide-react'
-import { ICONS, CATEGORIES, FoodIcon, TINTS } from '../data/icons.jsx'
+import { ICONS, FoodIcon, TINTS } from '../data/icons.jsx'
 import Modal from './Modal.jsx'
 
 /**
@@ -19,7 +19,6 @@ export default function IconPicker({
   onClose,
 }) {
   const [q, setQ] = useState('')
-  const [cat, setCat] = useState('')
   const [tint, setTint] = useState(initialTint)
   const [iconId, setIconId] = useState(initialIconId)
   const [showPhoto, setShowPhoto] = useState(hasPhoto ? useThumb : true)
@@ -27,14 +26,13 @@ export default function IconPicker({
   const list = useMemo(() => {
     const t = q.trim().toLowerCase()
     return ICONS.filter((ic) => {
-      if (cat && ic.cat !== cat) return false
       if (!t) return true
       return (
         ic.label.toLowerCase().includes(t) ||
         ic.kw.some((k) => k.toLowerCase().includes(t))
       )
     })
-  }, [q, cat])
+  }, [q])
 
   return (
     <Modal title="Pick an icon" onClose={onClose} wide footer={
@@ -93,7 +91,7 @@ export default function IconPicker({
         ))}
       </div>
 
-      {/* Search + category chips */}
+      {/* Search */}
       <div className="relative mb-2">
         <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/35" />
         <input
@@ -104,15 +102,6 @@ export default function IconPicker({
           onChange={(e) => setQ(e.target.value)}
         />
       </div>
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-2">
-        <button className={cat === '' ? 'chip-on' : 'chip-off'} onClick={() => setCat('')}>All</button>
-        {CATEGORIES.map((c) => (
-          <button key={c.id} className={cat === c.id ? 'chip-on' : 'chip-off'} onClick={() => setCat(c.id)}>
-            {c.label}
-          </button>
-        ))}
-      </div>
-
       {/* Grid */}
       <div className="grid grid-cols-5 sm:grid-cols-7 gap-1.5 max-h-[38dvh] overflow-y-auto pr-1">
         {list.map((ic) => (

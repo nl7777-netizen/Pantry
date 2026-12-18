@@ -3,7 +3,30 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-18 (latest) — Brilliance/Radiance local LLM + LAN server for phone use
+## 2026-12-19 (latest) — Categories simplified to storage zones only
+
+Per the user's request, the food-type category taxonomy (produce, dairy,
+eggs, meat, seafood, staples, sauces, spices, noodles, snacks, baking,
+beverages, frozen, household) is gone — the app now organizes only by
+storage zone: **Fridge, Freezer, Pantry**.
+
+- `icons.jsx`: removed `CATEGORIES`, `categoryById`, `AISLE_BY_CATEGORY`.
+- **Catalog**: category filter chips → zone chips; category badges removed;
+  editor's Category select removed (Default zone select kept).
+- **Shopping list**: aisle grouping → zone grouping.
+- **Snap & Identify**: category badge removed; AI prompt no longer asks for
+  or returns `category`; Open Food Facts lookup no longer maps
+  `categories_tags`.
+- **Icon picker**: category chips removed (search remains).
+- `iconMatcher.js`: `suggestCategory` / `categoryBadge` removed; seed no
+  longer writes `category`.
+- **Legacy compat**: existing `category` values on old rows are preserved
+  (re-saves and edits don't wipe them) and still feed the icon auto-matcher
+  bonus; they are not displayed or edited anywhere.
+- **Verification**: `npm run build` green; pushed to `main`, live bundle
+  confirmed to no longer contain the category list.
+
+## 2026-12-18 — Brilliance/Radiance local LLM + LAN server for phone use
 
 The app's local-LLM provider was rebranded from LM Studio to the user's
 **Brilliance (Radiance)** server, and a zero-dependency **LAN server** now

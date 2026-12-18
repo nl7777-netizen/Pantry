@@ -1,4 +1,4 @@
-import { ICONS, iconById, categoryById } from './icons.jsx'
+import { ICONS, iconById } from './icons.jsx'
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -9,8 +9,10 @@ for (const ic of ICONS) {
 }
 
 /**
- * Auto-icon matcher: picks the most specific icon for a product name + category.
+ * Auto-icon matcher: picks the most specific icon for a product name.
  * Longer keyword matches win (so "chili flakes" beats "chili" for spices, etc.).
+ * `category` is an optional legacy hint carried by old catalog rows — the
+ * food-type taxonomy is gone; storage zones are the only categories now.
  */
 export function matchIcon(name, category) {
   const text = norm(name)
@@ -31,16 +33,4 @@ export function matchIcon(name, category) {
     }
   }
   return best
-}
-
-/** Suggest a category from a name, given no category is known. */
-export function suggestCategory(name) {
-  const id = matchIcon(name, null)
-  if (!id) return null
-  return iconById[id].cat
-}
-
-/** Category label/color for badge display. */
-export function categoryBadge(category) {
-  return categoryById[category] || null
 }

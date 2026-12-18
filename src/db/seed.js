@@ -1,11 +1,11 @@
-import { db, DEFAULT_ZONES, uid, setSettings, getSettings } from './db.js'
+﻿import { db, DEFAULT_ZONES, uid, setSettings, getSettings } from './db.js'
 import { todayStr } from '../utils/freshness.js'
-import { matchIcon, suggestCategory } from '../data/iconMatcher.js'
+import { matchIcon } from '../data/iconMatcher.js'
 
 /**
  * First-launch demo data so the app feels alive immediately.
  * Runs at most once per device: the `seeded` settings flag (not "has items")
- * is the gate, so a user who cleared the demo data never gets it back —
+ * is the gate, so a user who cleared the demo data never gets it back â€”
  * re-seeding would resurrect intentionally deleted rows and duplicate the
  * demo catalog by barcode on every restart.
  */
@@ -25,7 +25,6 @@ export async function seedIfEmpty() {
     store: o.store || '',
     unit: o.unit || 'pcs',
     packSize: o.packSize || '',
-    category: o.category || suggestCategory(o.name),
     iconId: o.iconId || matchIcon(o.name, null) || 'box',
     tint: o.tint || '',
     thumb: null,
@@ -43,31 +42,31 @@ export async function seedIfEmpty() {
   // Woolworths, Coles, Aldi and Tong Li (Asian grocer), plus loose produce.
   const catalog = [
     // Woolworths
-    mkCatalog({ name: 'Full Cream Milk 2L', brand: 'Devondale', store: 'Woolworths', unit: 'L', packSize: '2 L', category: 'dairy', zone: 'fridge', unopened: 10, opened: 3, barcode: '9012345670001' }),
-    mkCatalog({ name: 'Free Range Eggs 12-pack', brand: 'Mildown', store: 'Woolworths', unit: 'pack', packSize: '12 pcs', category: 'eggs', zone: 'fridge', unopened: 21, opened: 10, barcode: '9012345670002' }),
-    mkCatalog({ name: 'Chicken Breast Fillets 500g', brand: 'Inghams', store: 'Woolworths', unit: 'g', packSize: '500 g', category: 'meat', zone: 'fridge', unopened: 3, opened: 1, barcode: '9012345670003' }),
-    mkCatalog({ name: 'Baby Spinach 200g', store: 'Woolworths', unit: 'g', packSize: '200 g', category: 'produce', zone: 'fridge', unopened: 7, opened: 3, barcode: '9012345670004' }),
-    mkCatalog({ name: 'Mature Cheddar Block 250g', brand: 'Bega', store: 'Woolworths', unit: 'g', packSize: '250 g', category: 'dairy', zone: 'fridge', unopened: 30, opened: 10, barcode: '9012345670005' }),
-    mkCatalog({ name: 'Tomato Sauce 525g', store: 'Woolworths', unit: 'g', packSize: '525 g', category: 'sauces', zone: 'pantry', unopened: 365, opened: 90, barcode: '9012345670006' }),
-    mkCatalog({ name: 'Vegemite 250g', brand: 'Bega', store: 'Woolworths', iconId: 'jam', unit: 'g', packSize: '250 g', category: 'sauces', zone: 'pantry', unopened: 720, opened: 180, barcode: '9012345670007' }),
-    mkCatalog({ name: 'Tim Tams 190g', brand: "Arnott's", store: 'Woolworths', iconId: 'cookie', unit: 'g', packSize: '190 g', category: 'snacks', zone: 'pantry', unopened: 365, opened: 30, barcode: '9012345670008' }),
+    mkCatalog({ name: 'Full Cream Milk 2L', brand: 'Devondale', store: 'Woolworths', unit: 'L', packSize: '2 L', zone: 'fridge', unopened: 10, opened: 3, barcode: '9012345670001' }),
+    mkCatalog({ name: 'Free Range Eggs 12-pack', brand: 'Mildown', store: 'Woolworths', unit: 'pack', packSize: '12 pcs', zone: 'fridge', unopened: 21, opened: 10, barcode: '9012345670002' }),
+    mkCatalog({ name: 'Chicken Breast Fillets 500g', brand: 'Inghams', store: 'Woolworths', unit: 'g', packSize: '500 g', zone: 'fridge', unopened: 3, opened: 1, barcode: '9012345670003' }),
+    mkCatalog({ name: 'Baby Spinach 200g', store: 'Woolworths', unit: 'g', packSize: '200 g', zone: 'fridge', unopened: 7, opened: 3, barcode: '9012345670004' }),
+    mkCatalog({ name: 'Mature Cheddar Block 250g', brand: 'Bega', store: 'Woolworths', unit: 'g', packSize: '250 g', zone: 'fridge', unopened: 30, opened: 10, barcode: '9012345670005' }),
+    mkCatalog({ name: 'Tomato Sauce 525g', store: 'Woolworths', unit: 'g', packSize: '525 g', zone: 'pantry', unopened: 365, opened: 90, barcode: '9012345670006' }),
+    mkCatalog({ name: 'Vegemite 250g', brand: 'Bega', store: 'Woolworths', iconId: 'jam', unit: 'g', packSize: '250 g', zone: 'pantry', unopened: 720, opened: 180, barcode: '9012345670007' }),
+    mkCatalog({ name: 'Tim Tams 190g', brand: "Arnott's", store: 'Woolworths', iconId: 'cookie', unit: 'g', packSize: '190 g', zone: 'pantry', unopened: 365, opened: 30, barcode: '9012345670008' }),
     // Coles
-    mkCatalog({ name: 'Basmati Rice 2kg', store: 'Coles', unit: 'kg', packSize: '2 kg', category: 'staples', zone: 'pantry', unopened: 365, opened: 180, barcode: '9012345670009' }),
-    mkCatalog({ name: 'Spaghetti 500g', brand: 'Barilla', store: 'Coles', unit: 'g', packSize: '500 g', category: 'noodles', zone: 'pantry', unopened: 540, opened: 365, barcode: '9012345670010' }),
-    mkCatalog({ name: 'Extra Virgin Olive Oil 750mL', brand: 'La Tour', store: 'Coles', unit: 'mL', packSize: '750 mL', category: 'sauces', zone: 'pantry', unopened: 540, opened: 365, barcode: '9012345670011' }),
-    mkCatalog({ name: 'Frozen Peas 1kg', brand: 'Green Valley', store: 'Coles', unit: 'kg', packSize: '1 kg', category: 'frozen', zone: 'freezer', unopened: 365, opened: 180, barcode: '9012345670012' }),
+    mkCatalog({ name: 'Basmati Rice 2kg', store: 'Coles', unit: 'kg', packSize: '2 kg', zone: 'pantry', unopened: 365, opened: 180, barcode: '9012345670009' }),
+    mkCatalog({ name: 'Spaghetti 500g', brand: 'Barilla', store: 'Coles', unit: 'g', packSize: '500 g', zone: 'pantry', unopened: 540, opened: 365, barcode: '9012345670010' }),
+    mkCatalog({ name: 'Extra Virgin Olive Oil 750mL', brand: 'La Tour', store: 'Coles', unit: 'mL', packSize: '750 mL', zone: 'pantry', unopened: 540, opened: 365, barcode: '9012345670011' }),
+    mkCatalog({ name: 'Frozen Peas 1kg', brand: 'Green Valley', store: 'Coles', unit: 'kg', packSize: '1 kg', zone: 'freezer', unopened: 365, opened: 180, barcode: '9012345670012' }),
     // Aldi
-    mkCatalog({ name: 'Greek Style Yoghurt 500g', brand: 'Milbona', store: 'Aldi', unit: 'g', packSize: '500 g', category: 'dairy', zone: 'fridge', unopened: 14, opened: 5, barcode: '9012345670013' }),
-    mkCatalog({ name: 'Frozen Mixed Berries 750g', store: 'Aldi', unit: 'g', packSize: '750 g', category: 'frozen', zone: 'freezer', unopened: 365, opened: 7, barcode: '9012345670014' }),
+    mkCatalog({ name: 'Greek Style Yoghurt 500g', brand: 'Milbona', store: 'Aldi', unit: 'g', packSize: '500 g', zone: 'fridge', unopened: 14, opened: 5, barcode: '9012345670013' }),
+    mkCatalog({ name: 'Frozen Mixed Berries 750g', store: 'Aldi', unit: 'g', packSize: '750 g', zone: 'freezer', unopened: 365, opened: 7, barcode: '9012345670014' }),
     // Tong Li (Asian grocer)
-    mkCatalog({ name: 'Light Soy Sauce 500mL', brand: 'Pearl River Bridge', store: 'Tong Li', unit: 'mL', packSize: '500 mL', category: 'sauces', zone: 'pantry', unopened: 720, opened: 180, barcode: '9012345670015' }),
-    mkCatalog({ name: 'Oyster Sauce 500g', brand: 'Lee Kum Kee', store: 'Tong Li', unit: 'g', packSize: '500 g', category: 'sauces', zone: 'pantry', unopened: 540, opened: 180, barcode: '9012345670016' }),
-    mkCatalog({ name: 'Dried Rice Noodles 400g', store: 'Tong Li', unit: 'g', packSize: '400 g', category: 'noodles', zone: 'pantry', unopened: 365, opened: 180, barcode: '9012345670017' }),
-    mkCatalog({ name: 'Jasmine Rice 5kg', store: 'Tong Li', unit: 'kg', packSize: '5 kg', category: 'staples', zone: 'pantry', unopened: 365, opened: 180, barcode: '9012345670018' }),
-    mkCatalog({ name: 'Dried Shiitake Mushrooms 100g', store: 'Tong Li', unit: 'g', packSize: '100 g', category: 'staples', zone: 'pantry', unopened: 365, opened: 180, barcode: '9012345670019' }),
+    mkCatalog({ name: 'Light Soy Sauce 500mL', brand: 'Pearl River Bridge', store: 'Tong Li', unit: 'mL', packSize: '500 mL', zone: 'pantry', unopened: 720, opened: 180, barcode: '9012345670015' }),
+    mkCatalog({ name: 'Oyster Sauce 500g', brand: 'Lee Kum Kee', store: 'Tong Li', unit: 'g', packSize: '500 g', zone: 'pantry', unopened: 540, opened: 180, barcode: '9012345670016' }),
+    mkCatalog({ name: 'Dried Rice Noodles 400g', store: 'Tong Li', unit: 'g', packSize: '400 g', zone: 'pantry', unopened: 365, opened: 180, barcode: '9012345670017' }),
+    mkCatalog({ name: 'Jasmine Rice 5kg', store: 'Tong Li', unit: 'kg', packSize: '5 kg', zone: 'pantry', unopened: 365, opened: 180, barcode: '9012345670018' }),
+    mkCatalog({ name: 'Dried Shiitake Mushrooms 100g', store: 'Tong Li', unit: 'g', packSize: '100 g', zone: 'pantry', unopened: 365, opened: 180, barcode: '9012345670019' }),
     // Loose produce (sold everywhere)
-    mkCatalog({ name: 'Bananas', unit: 'pcs', category: 'produce', zone: 'pantry', unopened: 7, opened: 4 }),
-    mkCatalog({ name: 'Tomatoes', unit: 'pcs', category: 'produce', zone: 'pantry', unopened: 10, opened: 5 }),
+    mkCatalog({ name: 'Bananas', unit: 'pcs', zone: 'pantry', unopened: 7, opened: 4 }),
+    mkCatalog({ name: 'Tomatoes', unit: 'pcs', zone: 'pantry', unopened: 10, opened: 5 }),
   ]
   await db.catalog.bulkPut(catalog)
 
@@ -93,7 +92,7 @@ export async function seedIfEmpty() {
   })
 
   const items = [
-    item(catalog[0], 1, 'fridge', 5), // milk — amber
+    item(catalog[0], 1, 'fridge', 5), // milk â€” amber
     item(catalog[1], 1, 'fridge', 18),
     item(catalog[2], 1, 'fridge', 2, { notes: 'Buy for Sunday roast' }), // amber
     item(catalog[3], 1, 'fridge', 3), // amber
@@ -112,22 +111,22 @@ export async function seedIfEmpty() {
     item(catalog[16], 1, 'pantry', 300), // rice noodles
     item(catalog[17], 1, 'pantry', 300), // jasmine rice
     item(catalog[18], 1, 'pantry', 300), // shiitake mushrooms
-    item(catalog[19], 6, 'pantry', 4), // bananas — amber
-    item(catalog[20], 4, 'pantry', -2, { notes: 'Check the date' }), // tomatoes — expired, red
+    item(catalog[19], 6, 'pantry', 4), // bananas â€” amber
+    item(catalog[20], 4, 'pantry', -2, { notes: 'Check the date' }), // tomatoes â€” expired, red
   ]
   await db.items.bulkPut(items)
 
   await db.shopping.bulkPut([
-    { id: uid(), name: 'Coffee Beans', qty: 1, unit: 'pack', iconId: 'coffee', tint: '', category: 'beverages', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
-    { id: uid(), name: 'Sourdough Bread', qty: 1, unit: 'pcs', iconId: 'bread', tint: '', category: 'baking', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
-    { id: uid(), name: 'Lemons', qty: 3, unit: 'pcs', iconId: 'lemon', tint: '', category: 'produce', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
+    { id: uid(), name: 'Coffee Beans', qty: 1, unit: 'pack', iconId: 'coffee', tint: '', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
+    { id: uid(), name: 'Sourdough Bread', qty: 1, unit: 'pcs', iconId: 'bread', tint: '', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
+    { id: uid(), name: 'Lemons', qty: 3, unit: 'pcs', iconId: 'lemon', tint: '', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
   ])
 
-  // merge, don't overwrite — a raw put() would wipe existing AI/sync settings
+  // merge, don't overwrite â€” a raw put() would wipe existing AI/sync settings
   await setSettings({ seeded: true })
 }
 
-/** Remove all data from Settings ("Clear demo data" — the dialog clears everything). */
+/** Remove all data from Settings ("Clear demo data" â€” the dialog clears everything). */
 export async function clearDemoData() {
   await db.transaction('rw', [db.items, db.catalog, db.shopping, db.tombstones], async () => {
     // Tombstone every row we remove so Gist sync propagates the clear instead

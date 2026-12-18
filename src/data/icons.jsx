@@ -39,44 +39,7 @@ const P = {
   pork: '#e89a94',
 }
 
-export const CATEGORIES = [
-  { id: 'produce', label: 'Produce', color: '#4c8a33' },
-  { id: 'dairy', label: 'Dairy', color: '#5f9fd6' },
-  { id: 'eggs', label: 'Eggs', color: '#e0a93e' },
-  { id: 'meat', label: 'Meat', color: '#c0564f' },
-  { id: 'seafood', label: 'Seafood', color: '#3f7cb8' },
-  { id: 'staples', label: 'Pantry Staples', color: '#9c7a5b' },
-  { id: 'sauces', label: 'Sauces & Condiments', color: '#d9731f' },
-  { id: 'spices', label: 'Spices & Herbs', color: '#9b7fd4' },
-  { id: 'noodles', label: 'Rice, Pasta & Noodles', color: '#e0a93e' },
-  { id: 'snacks', label: 'Snacks & Sweets', color: '#f291b5' },
-  { id: 'baking', label: 'Baking', color: '#8d6e63' },
-  { id: 'beverages', label: 'Beverages', color: '#4fb8a8' },
-  { id: 'frozen', label: 'Frozen', color: '#7fb3d5' },
-  { id: 'household', label: 'Household', color: '#78838c' },
-]
-
-export const categoryById = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]))
-
-// Supermarket aisle grouping for the shopping list.
-export const AISLE_BY_CATEGORY = {
-  produce: 'Produce',
-  dairy: 'Dairy & Eggs',
-  eggs: 'Dairy & Eggs',
-  meat: 'Meat & Seafood',
-  seafood: 'Meat & Seafood',
-  frozen: 'Frozen',
-  baking: 'Bakery',
-  staples: 'Pantry Aisles',
-  sauces: 'Pantry Aisles',
-  spices: 'Pantry Aisles',
-  noodles: 'Pantry Aisles',
-  snacks: 'Snacks & Sweets',
-  beverages: 'Beverages',
-  household: 'Household',
-}
-
-export const ICONS = [
+ export const ICONS = [
   // ─────────────────────────── PRODUCE ───────────────────────────
   {
     id: 'apple', label: 'Apple', kw: ['apple'], cat: 'produce',

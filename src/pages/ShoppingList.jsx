@@ -2,18 +2,13 @@ import React, { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Check, ShoppingCart, Trash2, Sparkles, PackageCheck, Receipt, PackagePlus, Camera } from 'lucide-react'
 import { db, uid, getSettings } from '../db/db.js'
-import { AISLE_BY_CATEGORY, FoodIcon } from '../data/icons.jsx'
+import { FoodIcon } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
 import { restockPurchased, ensureShoppingEntry, addReceiptLinesToStock, addReceiptLinesToShopping } from '../services/inventory.js'
 import { fmtQty } from '../utils/units.js'
 import { useToast } from '../components/Toast.jsx'
 import { useUnitsMode } from '../hooks/useUnits.js'
 import ReceiptFlow from '../components/ReceiptFlow.jsx'
-
-const AISLE_ORDER = [
-  'Produce', 'Dairy & Eggs', 'Meat & Seafood', 'Frozen', 'Bakery',
-  'Pantry Aisles', 'Snacks & Sweets', 'Beverages', 'Household', 'Other',
-]
 
 export default function ShoppingList() {
   const toast = useToast()
@@ -44,12 +39,17 @@ export default function ShoppingList() {
     .filter((i) => !shopping.some((s) => !s.checked && (s.catalogId ? s.catalogId === i.catalogId : s.name.toLowerCase() === i.name.toLowerCase())))
     .slice(0, 8)
 
+  // The only categories are the storage zones — group the list by zone.
   const groups = {}
   for (const s of [...checked, ...unchecked]) {
-    const aisle = AISLE_BY_CATEGORY[s.category] || 'Other'
-    ;(groups[aisle] ||= []).push(s)
+    const z = zones.find((zn) => zn.id === s.zoneId)
+    const key = z?.name || zones[0]?.name || 'Pantry'
+    ;(groups[key] ||= []).push(s)
   }
-  const aisleNames = Object.keys(groups).sort((a, b) => AISLE_ORDER.indexOf(a) - AISLE_ORDER.indexOf(b))
+  const groupNames = [
+    ...zones.map((z) => z.name).filter((n) => groups[n]),
+    ...Object.keys(groups).filter((n) => !zones.some((z) => z.name === n)),
+  ]
 
   const add = async () => {
     if (!name.trim()) return
@@ -58,7 +58,6 @@ export default function ShoppingList() {
       qty: Number(qty) > 0 ? Number(qty) : 1,
       unit,
       iconId: matchIcon(name) || 'box',
-      category: null,
       auto: false,
     })
     toast(`${entry.name} added to list`)
@@ -87,7 +86,6 @@ export default function ShoppingList() {
       qty: 1,
       unit: i.unit,
       iconId: i.iconId,
-      category: null,
       zoneId: i.zoneId,
       auto: true,
     })
@@ -173,27 +171,27 @@ export default function ShoppingList() {
         </section>
       )}
 
-      {/* Aisle groups */}
-      {aisleNames.length === 0 && !suggested.length && (
+      {/* Zone groups */}
+      {groupNames.length === 0 && !suggested.length && (
         <div className="card p-10 text-center">
           <ShoppingCart size={34} className="mx-auto text-ink/20 mb-2" />
           <p className="font-bold mb-1">List is empty</p>
           <p className="text-sm text-ink/50">Add items above — or restock what you just bought.</p>
         </div>
       )}
-      {aisleNames.map((aisle) => (
-        <section key={aisle} className="card p-3">
+      {groupNames.map((g) => (
+        <section key={g} className="card p-3">
           <h2 className="text-sm font-bold mb-2 flex items-center gap-2">
             <span className="w-6 h-6 rounded-lg bg-terra-100 text-terra-600 flex items-center justify-center">
               <ShoppingCart size={13} />
             </span>
-            {aisle}
+            {g}
             <span className="ml-auto text-[11px] text-ink/45 font-bold">
-              {groups[aisle].filter((s) => !s.checked).length}/{groups[aisle].length}
+              {groups[g].filter((s) => !s.checked).length}/{groups[g].length}
             </span>
           </h2>
           <div className="space-y-1">
-            {groups[aisle].map((s) => (
+            {groups[g].map((s) => (
               <div key={s.id} className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 transition ${s.checked ? 'bg-creamdark/40 opacity-60' : 'bg-white'}`}>
                 <button
                   onClick={() => toggle(s)}

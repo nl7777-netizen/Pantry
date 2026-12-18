@@ -3,7 +3,7 @@ import { Camera, Upload, ScanBarcode, Sparkles, Loader2, AlertTriangle, ImagePlu
 import Modal from './Modal.jsx'
 import BarcodeScanner from './BarcodeScanner.jsx'
 import IconPicker from './IconPicker.jsx'
-import { FoodIcon, categoryById } from '../data/icons.jsx'
+import { FoodIcon } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
 import { compressImage, makeThumb, blobUrl } from '../services/image.js'
 import { identifyProduct, lookupBarcode } from '../services/ai/identify.js'
@@ -268,7 +268,6 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
   }
 
   // ─────────────── Phase: confirm ───────────────
-  const cat = form?.category ? categoryById[form.category] : null
   return (
     <Modal
       title={fromCatalog ? 'Recognized from catalog' : 'Confirm product'}
@@ -306,7 +305,6 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
           {form.brand && <p className="text-xs text-ink/50 truncate">{form.brand}</p>}
           <p className="text-[11px] text-ink/45 mt-1">
             {source}
-            {cat && <span className="ml-1.5 inline-block rounded-full px-2 py-0.5 text-white font-bold" style={{ background: cat.color }}>{cat.label}</span>}
           </p>
         </div>
       </div>

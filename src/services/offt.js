@@ -1,7 +1,7 @@
 // Open Food Facts — free product database for barcode lookups & search.
 const BASE = 'https://world.openfoodfacts.org'
 const FIELDS =
-  'code,product_name,brands,quantity,categories_tags,image_front_url,image_url,stores,origins'
+  'code,product_name,brands,quantity,image_front_url,image_url,stores,origins'
 
 const timeout = (ms) =>
   new Promise((_, rej) => setTimeout(() => rej(new Error('Request timed out')), ms))
@@ -18,7 +18,6 @@ function normalize(p) {
     brand: (p.brands || '').split(',')[0].trim(),
     name: p.product_name || '',
     packSize: p.quantity || '',
-    category: (p.categories_tags || [])[0]?.replace(/^en:/, '') || '',
     image: p.image_front_url || p.image_url || '',
     url: `${BASE}/product/${p.code}`,
     source: 'Open Food Facts',

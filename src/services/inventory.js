@@ -136,7 +136,8 @@ export async function saveCatalogRecord(rec) {
     name: rec.name || 'Product',
     unit: rec.unit || 'pcs',
     packSize: rec.packSize || '',
-    category: rec.category || '',
+    // Legacy field — preserve old values on re-saves instead of wiping them.
+    category: rec.category || existing?.category || '',
     iconId: rec.iconId || matchIcon(rec.name, rec.category) || 'box',
     tint: rec.tint || '',
     // Keep an already-saved photo when the incoming record has none — a

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Search, Plus, Merge, Trash2, PackagePlus } from 'lucide-react'
 import { db, uid } from '../db/db.js'
-import { FoodIcon, categoryById, CATEGORIES } from '../data/icons.jsx'
+import { FoodIcon } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
 import { todayStr } from '../utils/freshness.js'
 import { UNITS } from '../utils/units.js'
@@ -17,13 +17,14 @@ export default function CatalogPage() {
   const catalog = useLiveQuery(() => db.catalog.orderBy('lastUsed').reverse().toArray(), []) || []
   const zones = useLiveQuery(() => db.zones.orderBy('order').toArray(), []) || []
   const [q, setQ] = useState('')
-  const [cat, setCat] = useState('')
+  // The only categories are the storage zones (fridge / freezer / pantry).
+  const [zoneF, setZoneF] = useState('')
   const [pickIconFor, setPickIconFor] = useState(null)
   const [editFor, setEditFor] = useState(null)
   const [restockFor, setRestockFor] = useState(null)
 
   const filtered = catalog.filter((c) => {
-    if (cat && c.category !== cat) return false
+    if (zoneF && c.zone !== zoneF) return false
     const t = norm(q)
     if (!t) return true
     return (
@@ -105,17 +106,16 @@ export default function CatalogPage() {
       </div>
 
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
-        <button className={cat === '' ? 'chip-on' : 'chip-off'} onClick={() => setCat('')}>All</button>
-        {CATEGORIES.map((c) => (
-          <button key={c.id} className={cat === c.id ? 'chip-on' : 'chip-off'} onClick={() => setCat(c.id)}>
-            {c.label}
+        <button className={zoneF === '' ? 'chip-on' : 'chip-off'} onClick={() => setZoneF('')}>All</button>
+        {zones.map((z) => (
+          <button key={z.id} className={zoneF === z.id ? 'chip-on' : 'chip-off'} onClick={() => setZoneF(z.id)}>
+            {z.name}
           </button>
         ))}
       </div>
 
       <div className="space-y-2">
         {filtered.map((c) => {
-          const cb = c.category ? categoryById[c.category] : null
           return (
             <div key={c.id} className="card p-3 flex items-center gap-3 animate-fadeup">
               <button onClick={() => setPickIconFor(c)} className="shrink-0" title="Change icon">
@@ -127,13 +127,8 @@ export default function CatalogPage() {
                   {[c.brand, c.store, c.packSize, c.barcode && `#${c.barcode}`].filter(Boolean).join(' · ') || '—'}
                 </p>
                 <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                  {cb && (
-                    <span className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: cb.color }}>
-                      {cb.label}
-                    </span>
-                  )}
                   <span className="text-[10px] text-ink/40 font-semibold">
-                    {c.zone} · {c.shelfLifeUnopenedDays || '—'}d unopened · last used {new Date(c.lastUsed).toLocaleDateString('en-AU')}
+                    {zones.find((z) => z.id === c.zone)?.name || c.zone} · {c.shelfLifeUnopenedDays || '—'}d unopened · last used {new Date(c.lastUsed).toLocaleDateString('en-AU')}
                   </span>
                 </div>
               </div>
@@ -214,6 +209,7 @@ function CatalogEditor({ record, zones, onSaved, onClose }) {
     name: record?.name || '',
     packSize: record?.packSize || '',
     unit: record?.unit || 'pcs',
+    // Legacy field — no longer shown or edited; kept so edits don't wipe old rows.
     category: record?.category || '',
     iconId: record?.iconId || 'box',
     tint: record?.tint || '',
@@ -280,15 +276,6 @@ function CatalogEditor({ record, zones, onSaved, onClose }) {
           <select className="field mt-1" value={f.unit} onChange={(e) => set('unit', e.target.value)}>
             {UNITS.map((u) => (
               <option key={u.id} value={u.id}>{u.metric}</option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-bold text-ink/50">
-          Category
-          <select className="field mt-1" value={f.category} onChange={(e) => set('category', e.target.value)}>
-            <option value="">—</option>
-            {CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>{c.label}</option>
             ))}
           </select>
         </label>

@@ -7,17 +7,15 @@ import { db } from '../../db/db.js'
 import { offBarcode, offSearch } from '../offt.js'
 import { callVision, parseJsonLoose, friendlyError, noProviderError, providerOrder } from './providers.js'
 
-const CATEGORIES =
-  'produce, dairy, eggs, meat, seafood, staples, sauces, spices, noodles, snacks, baking, beverages, frozen, household'
 const ZONES = 'fridge, freezer, pantry'
 const ZONE_IDS = new Set(['fridge', 'freezer', 'pantry'])
 
 const VISION_PROMPT = `You are a grocery product identification engine. Identify the EXACT product shown in this photo${' (use Google Search to verify the real-world product when available)'}.
 Prefer Australian products and brands when the product is sold in Australia (e.g. Woolworths, Coles, Aldi and Tong Li house brands). Use Australian English spellings.
-Extract: exact brand, full product name, pack size / net weight, category, typical storage zone, and typical shelf life in days (unopened and after opening).
+Extract: exact brand, full product name, pack size / net weight, typical storage zone, and typical shelf life in days (unopened and after opening).
 If you find the product online, include its URL.
 Respond with ONLY a valid JSON object, no markdown:
-{"brand":"","name":"","packSize":"","unit":"g|kg|mL|L|pcs|pack|bottle|jar|can|bag","category":"one of: ${CATEGORIES}","storageZone":"one of: ${ZONES}","shelfLifeUnopenedDays":30,"shelfLifeOpenedDays":3,"url":"","confidence":0.8,"notes":""}`
+{"brand":"","name":"","packSize":"","unit":"g|kg|mL|L|pcs|pack|bottle|jar|can|bag","storageZone":"one of: ${ZONES}","shelfLifeUnopenedDays":30,"shelfLifeOpenedDays":3,"url":"","confidence":0.8,"notes":""}`
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '')
 
@@ -107,7 +105,6 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
     name: obj.name,
     packSize: obj.packSize || '',
     unit: obj.unit || 'pcs',
-    category: obj.category || '',
     storageZone: ZONE_IDS.has(obj.storageZone) ? obj.storageZone : 'pantry',
     shelfLifeUnopenedDays: Number(obj.shelfLifeUnopenedDays) || 30,
     shelfLifeOpenedDays: Number(obj.shelfLifeOpenedDays) || 3,
@@ -124,7 +121,6 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
     if (best) {
       if (!product.url) product.url = best.url
       if (!product.packSize && best.packSize) product.packSize = best.packSize
-      if (!product.category && best.category) product.category = best.category
       product.offImage = best.image
       product.source = 'Local AI vision + Open Food Facts'
       return { product, source: product.source, fromCatalog: false }
