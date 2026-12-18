@@ -1,8 +1,8 @@
 // Snap & Identify pipeline:
 //   1. internal catalog (barcode / name) — zero API call when recognized
 //   2. Open Food Facts barcode lookup (instant, free)
-//   3. Vision AI (Gemini + Google Search grounding, or LM Studio vision model)
-//   4. optional Open Food Facts search enrichment for LM Studio results
+//   3. Vision AI (Gemini + Google Search grounding, or local LLM vision model)
+//   4. optional Open Food Facts search enrichment for local LLM results
 import { db } from '../../db/db.js'
 import { offBarcode, offSearch } from '../offt.js'
 import { callVision, parseJsonLoose, friendlyError, noProviderError, providerOrder } from './providers.js'
@@ -116,7 +116,7 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
     confidence: Number(obj.confidence) || 0,
   }
 
-  // 4) enrich LM Studio results via Open Food Facts search
+  // 4) enrich local LLM results via Open Food Facts search
   if (provider === 'lm') {
     onStep('off-enrich')
     const results = await offSearch(`${product.brand} ${product.name}`.trim(), 3)
@@ -126,7 +126,7 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
       if (!product.packSize && best.packSize) product.packSize = best.packSize
       if (!product.category && best.category) product.category = best.category
       product.offImage = best.image
-      product.source = 'LM Studio vision + Open Food Facts'
+      product.source = 'Local AI vision + Open Food Facts'
       return { product, source: product.source, fromCatalog: false }
     }
   }
@@ -139,7 +139,7 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
         ? grounded
           ? 'Gemini + Google Search'
           : 'Gemini vision'
-        : 'LM Studio vision',
+        : 'Local AI vision',
     fromCatalog: false,
   }
 }

@@ -1,5 +1,6 @@
-// Dual AI provider layer: LM Studio (OpenAI-compatible) + Google AI Studio (Gemini).
-// All keys/endpoints live in local IndexedDB settings — nothing is hardcoded or committed.
+// Dual AI provider layer: local LLM — Brilliance/Radiance, OpenAI-compatible —
+// + Google AI Studio (Gemini). All keys/endpoints live in local IndexedDB
+// settings — nothing is hardcoded or committed.
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 
@@ -21,7 +22,7 @@ async function fetchWithTimeout(url, opts = {}, ms = 30000) {
   return res
 }
 
-// ─────────────────────────── LM Studio ───────────────────────────
+// ─────────────────────── Local LLM (OpenAI-compatible) ───────────────────────
 
 function lmHeaders(key) {
   const h = { 'Content-Type': 'application/json' }
@@ -35,7 +36,7 @@ function cleanBaseUrl(baseUrl) {
 
 export async function lmListModels(cfg) {
   const base = cleanBaseUrl(cfg.baseUrl)
-  if (!base) throw new Error('No LM Studio base URL configured')
+  if (!base) throw new Error('No local LLM base URL configured')
   const res = await fetchWithTimeout(`${base}/models`, { headers: lmHeaders(cfg.key) }, 8000)
   const j = await res.json()
   return (j.data || []).map((m) => m.id)
@@ -52,7 +53,16 @@ export async function lmChat(cfg, { model, messages, temperature = 0.4, maxToken
   )
   const j = await res.json()
   const text = j.choices?.[0]?.message?.content
-  if (!text) throw new Error('Empty response from LM Studio')
+  if (!text) {
+    // Reasoning models (e.g. Brilliance/Radiance) spend tokens on hidden
+    // reasoning first; a hard token cap can leave `content` empty.
+    const finish = j.choices?.[0]?.finish_reason
+    throw new Error(
+      finish === 'length'
+        ? 'The local LLM ran out of tokens while thinking and gave no answer. Try again, or pick a smaller/non-reasoning model.'
+        : 'Empty response from the local LLM'
+    )
+  }
   return text
 }
 
@@ -127,7 +137,8 @@ export function friendlyError(e) {
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
     return 'Network unreachable. Check the base URL, that the server is running, CORS, and (on HTTPS sites) mixed-content rules.'
   }
-  if (/CORS/i.test(msg)) return 'Blocked by CORS. Enable CORS in LM Studio (Developer tab) or via a proxy.'
+  if (/CORS/i.test(msg))
+    return 'Blocked by CORS. The Radiance/Brilliance server allows cross-origin requests by default; otherwise serve the app through the LAN server (npm run lan), which proxies /v1 same-origin.'
   return msg
 }
 
@@ -152,7 +163,7 @@ export function providerOrder(settings, task) {
 
 export function noProviderError() {
   return new Error(
-    'No AI provider configured. Add a Gemini API key (Settings → AI) or connect LM Studio.'
+    'No AI provider configured. Add a Gemini API key (Settings → AI) or connect the local LLM server (Brilliance/Radiance).'
   )
 }
 
@@ -168,7 +179,7 @@ export async function callText(settings, task, { messages, grounding = false }) 
     try {
       if (p === 'lm') {
         const model = settings.ai.lm.chatModel
-        if (!model) throw new Error('No chat model selected for LM Studio')
+        if (!model) throw new Error('No chat model selected for the local LLM')
         const text = await lmChat(settings.ai.lm, { model, messages })
         return { text, provider: 'lm' }
       }
@@ -200,7 +211,7 @@ export async function callVision(settings, task, { image, prompt, grounding = fa
     try {
       if (p === 'lm') {
         const model = settings.ai.lm.visionModel
-        if (!model) throw new Error('No vision model selected for LM Studio')
+        if (!model) throw new Error('No vision model selected for the local LLM')
         const text = await lmVision(settings.ai.lm, { model, image, prompt })
         return { text, provider: 'lm' }
       }

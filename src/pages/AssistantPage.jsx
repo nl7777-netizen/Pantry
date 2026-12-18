@@ -67,7 +67,7 @@ function AssistantForm({ settings, items }) {
   }
 
   const providerLabel =
-    result?.provider === 'gemini' ? 'Gemini AI' : result?.provider === 'lm' ? 'LM Studio' : 'Offline engine'
+    result?.provider === 'gemini' ? 'Gemini AI' : result?.provider === 'lm' ? 'Local AI' : 'Offline engine'
 
   return (
     <div className="space-y-4">

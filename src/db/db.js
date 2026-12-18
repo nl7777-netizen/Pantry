@@ -66,7 +66,7 @@ export const DEFAULT_SETTINGS = {
   view: 'tiles', // 'tiles' | 'list' — Stock page display mode
   seeded: false,
   ai: {
-    lm: { baseUrl: 'http://localhost:1234/v1', key: '', chatModel: '', visionModel: '' },
+    lm: { baseUrl: 'http://127.0.0.1:8000/v1', key: '', chatModel: '', visionModel: '' },
     gemini: { apiKey: '', model: 'gemini-flash-lite-latest', customModel: '' },
     // per-task primary provider: 'lm' | 'gemini' — the other is the automatic fallback
     routing: { identify: 'gemini', recipes: 'gemini', receipt: 'gemini' },
@@ -98,6 +98,13 @@ export async function getSettings() {
   if (g && g.model === 'gemini-2.5-flash' && !g.customModel && !g.modelMigration) {
     s.ai.gemini.model = 'gemini-flash-lite-latest'
     s.ai.gemini.modelMigration = true
+    await db.settings.put({ key: SETTINGS_KEY, value: s })
+  }
+  // Migration: update LM Studio default to Brilliance/Radiance server
+  const lm = saved.ai?.lm
+  if (lm && lm.baseUrl === 'http://localhost:1234/v1' && !lm.baseUrlMigration) {
+    s.ai.lm.baseUrl = 'http://127.0.0.1:8000/v1'
+    s.ai.lm.baseUrlMigration = true
     await db.settings.put({ key: SETTINGS_KEY, value: s })
   }
   return s

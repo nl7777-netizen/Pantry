@@ -19,7 +19,7 @@ const emptyLine = () => ({ name: '', qty: 1, unit: 'pcs', price: 0 })
 
 /**
  * Scan or upload a grocery receipt.
- *  - AI (Gemini / LM Studio) extracts the product lines from the photo
+ *  - AI (Gemini / local LLM) extracts the product lines from the photo
  *  - lines are editable before anything is saved
  *  - "Add to stock" restocks the items (catalog-aware); "Add to shopping list"
  *    queues them instead. The receipt itself is kept in history.
@@ -58,7 +58,7 @@ export default function ReceiptFlow({ zones = [], settings, onDone, onClose }) {
       setDate(res.date)
       setTotal(res.total)
       setLines(res.lines)
-      setSource(res.provider === 'gemini' ? 'Gemini AI' : 'LM Studio')
+      setSource(res.provider === 'gemini' ? 'Gemini AI' : 'Local AI')
       setPhase('confirm')
     } catch (e) {
       setError(e.message)

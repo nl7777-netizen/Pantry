@@ -49,6 +49,14 @@ export default function SettingsPage() {
 // select can never lose track of what is stored.
 const PRESET_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']
 
+// True when the app itself is served over plain HTTP from a LAN host (e.g.
+// http://192.168.1.75:8080 via `npm run lan`) — then the LLM proxy on the same
+// origin is one tap away instead of typing the PC's IP.
+const isLanOrigin =
+  typeof window !== 'undefined' &&
+  window.location.protocol === 'http:' &&
+  !['localhost', '127.0.0.1'].includes(window.location.hostname)
+
 function AiHub({ settings }) {
   // Settings arrive async (IndexedDB) — don't render the forms until they do,
   // or the useState initializers would see an empty object.
@@ -81,7 +89,7 @@ function AiHubForm({ s }) {
       if (!lm.chatModel && models.length) setLm((x) => ({ ...x, chatModel: models[0] }))
       if (!lm.visionModel && models.length) setLm((x) => ({ ...x, visionModel: models[0] }))
     } catch (e) {
-      alert('Could not fetch models: ' + friendlyError(e) + '\n\nTip: LM Studio must be running, and CORS enabled (Developer tab) if you access it from a different origin — e.g. this page served over HTTPS.')
+      alert('Could not fetch models: ' + friendlyError(e) + '\n\nTip: make sure the local LLM server (Brilliance/Radiance) is running — on this PC that is http://127.0.0.1:8000/v1. From another device (e.g. your phone), run "npm run lan" on this PC and use the LAN address it prints.')
     } finally {
       setBusyLm(false)
     }
@@ -119,24 +127,33 @@ function AiHubForm({ s }) {
 
   return (
     <div className="space-y-4">
-      {/* LM Studio */}
+      {/* Local LLM — Brilliance/Radiance */}
       <section className="card p-4 space-y-3">
         <div className="flex items-center gap-2">
           <span className="w-8 h-8 rounded-xl bg-ink text-white flex items-center justify-center">
             <Plug size={16} />
           </span>
           <div>
-            <h2 className="font-bold">LM Studio <span className="text-xs font-semibold text-ink/40">(OpenAI-compatible)</span></h2>
-            <p className="text-[11px] text-ink/45">Local or LAN. Keys & URLs stay in this browser only.</p>
+            <h2 className="font-bold">Local LLM <span className="text-xs font-semibold text-ink/40">(Brilliance / Radiance)</span></h2>
+            <p className="text-[11px] text-ink/45">OpenAI-compatible server on this PC or your LAN. Keys & URLs stay in this browser only.</p>
           </div>
         </div>
         <label className="block text-xs font-bold text-ink/50">
           Base URL
-          <input className="field mt-1" value={lm.baseUrl} onChange={(e) => setLm((x) => ({ ...x, baseUrl: e.target.value }))} placeholder="http://localhost:1234/v1" />
+          <input className="field mt-1" value={lm.baseUrl} onChange={(e) => setLm((x) => ({ ...x, baseUrl: e.target.value }))} placeholder="http://127.0.0.1:8000/v1" />
         </label>
+        {isLanOrigin && (
+          <button
+            type="button"
+            className="text-[11px] font-semibold text-terra-600"
+            onClick={() => setLm((x) => ({ ...x, baseUrl: window.location.origin + '/v1' }))}
+          >
+            Use this page's address (/v1) — LAN/phone setup
+          </button>
+        )}
         <label className="block text-xs font-bold text-ink/50">
           API key <span className="font-normal text-ink/35">(optional locally)</span>
-          <input type="password" className="field mt-1" value={lm.key} onChange={(e) => setLm((x) => ({ ...x, key: e.target.value }))} placeholder="lm-studio / leave empty" />
+          <input type="password" className="field mt-1" value={lm.key} onChange={(e) => setLm((x) => ({ ...x, key: e.target.value }))} placeholder="leave empty for local servers" />
         </label>
         <div className="flex items-end gap-2">
           <button className="btn-soft text-xs" onClick={fetchLmModels} disabled={busyLm}>
@@ -175,11 +192,12 @@ function AiHubForm({ s }) {
           </div>
         )}
         <div className="rounded-xl bg-creamdark/50 p-3 text-[11px] leading-relaxed text-ink/60">
-          <b>Getting LM Studio reachable:</b> In LM Studio → Developer, start the local server and enable <b>CORS</b>
-          (or set a custom CORS origin to this site). From <b>GitHub Pages (HTTPS)</b>, browsers block mixed content, so a
-          plain <code>http://</code> local URL won't load — expose it with a Tailscale IP, or an HTTPS tunnel
-          (e.g. Cloudflare Tunnel) and put that URL here. <code>http://localhost:1234/v1</code> only works when you open the
-          app from your own computer.
+          <b>On this PC:</b> the Brilliance (Radiance) server listens at <code>http://127.0.0.1:8000/v1</code> — the default above.
+          <b> Phone / other devices on the same Wi-Fi:</b> run <code>npm run lan</code> on this PC, open the app at the
+          address it prints (e.g. <code>http://192.168.1.75:8080</code>), and the LAN server proxies <code>/v1</code> to
+          Brilliance on the same origin — no CORS setup needed. From <b>GitHub Pages (HTTPS)</b>, browsers block mixed
+          content, so plain <code>http://</code> local URLs won't load there — use the LAN server, or an HTTPS tunnel
+          (e.g. Tailscale / Cloudflare Tunnel) and put that URL here.
         </div>
       </section>
 
@@ -242,7 +260,7 @@ function AiHubForm({ s }) {
           <RefreshCw size={15} className="text-terra-500" /> Smart routing & fallback
         </h2>
         <p className="text-[11px] text-ink/50 leading-relaxed">
-          Pick the primary provider per task. If it's unreachable (e.g. you're at the supermarket and LM Studio is offline),
+          Pick the primary provider per task. If it's unreachable (e.g. you're at the supermarket and the local LLM is offline),
           the app automatically falls back to the other configured provider.
         </p>
         {(['identify', 'receipt', 'recipes']).map((task) => (
@@ -257,7 +275,7 @@ function AiHubForm({ s }) {
                   className={routing[task] === p ? 'chip-on' : 'chip-off'}
                   onClick={() => setRouting((r) => ({ ...r, [task]: p }))}
                 >
-                  {p === 'gemini' ? 'Gemini' : 'LM Studio'}
+                  {p === 'gemini' ? 'Gemini' : 'Local LLM'}
                 </button>
               ))}
             </div>
