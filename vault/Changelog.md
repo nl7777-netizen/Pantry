@@ -28,6 +28,16 @@ Wife-feedback pass: the app now has exactly three zones and one home screen.
   history included). Keys stay per-device in browser settings (Settings →
   AI & Connection). If a shared key is ever wanted, it must live behind a
   server-side proxy (e.g. Cloudflare Worker), never in the repo/bundle.
+- Free-tier Gemini model question: tested the user's key against live API —
+  text + vision work on every current flash/flash-lite model, but Google
+  Search grounding (`google_search_retrieval`) returns RESOURCE_EXHAUSTED on
+  free keys (no billing). Identify previously always attached grounding, so
+  AI identify would fail on a free key. Fix shipped (`401bbf1`): `callVision`
+  retries without grounding when the grounded call is refused and returns a
+  `grounded` flag; identify labels the source accordingly. Default model
+  changed to `gemini-flash-lite-latest` (lite tier = highest free quota;
+  alias tracks current stable and avoids v1beta NOT_FOUND traps like
+  `gemini-3.8-flash-lite`). Live bundle verified.
 
 ## 2026-12-18
 
