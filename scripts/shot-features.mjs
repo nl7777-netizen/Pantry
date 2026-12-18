@@ -1,4 +1,4 @@
-// Feature screenshots: dashboard tiles, inventory filters, receipt confirm flow.
+// Feature screenshots: Stock home, inventory filters, receipt confirm flow.
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const PORT = '9227'
 const BASE = 'http://localhost:4173'
@@ -95,11 +95,11 @@ const setSelect = (n, value) => ev(`(() => {
   return true
 })()`)
 
-// ── 1. Dashboard (mobile) with the new Receipt tile ──
+// ── 1. Stock home (mobile) — the app's landing screen ──
 await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
 await send('Page.navigate', { url: `${BASE}/#/` })
 await sleep(4000)
-await shot('dashboard.png')
+await shot('stock-home.png')
 
 // ── 2. Inventory (desktop) with status chips + sort ──
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })

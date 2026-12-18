@@ -1,4 +1,4 @@
-// Targeted interaction tests via CDP: receipt manual flow, shelf delete fix,
+// Targeted interaction tests via CDP: receipt manual flow, 3-zone UI,
 // nested-modal Escape, barcode-only identify, inventory filters.
 // Usage: node scripts/verify-interactions.mjs   (expects vite preview on :4173)
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
@@ -72,6 +72,13 @@ const bodyText = async () => (await safeEv('document.body.innerText')) || ''
 const clickText = (text) => safeEv(`(() => {
   const els = [...document.querySelectorAll('button, a')];
   const el = els.find((e) => e.textContent.trim().replace(/\\s+/g, ' ').includes(${JSON.stringify(text)}));
+  if (el) { el.click(); return true }
+  return false
+})()`)
+// exact-text click (zone chips read "All (16)", status chip is just "All")
+const clickExact = (text) => safeEv(`(() => {
+  const els = [...document.querySelectorAll('button')];
+  const el = els.find((e) => e.textContent.trim() === ${JSON.stringify(text)});
   if (el) { el.click(); return true }
   return false
 })()`)
@@ -154,33 +161,22 @@ await nav('/inventory')
 text = await bodyText()
 pass('receipt: item visible in Stock', text.includes('Oat Milk'))
 
-// ═══ TEST 2: shelf delete (was a DexieError crash) ═══
+// ═══ TEST 2: 3-zone simplification (zones fixed, shelves gone) ═══
+const zones = await idb('zones')
+pass('zones: exactly 3 canonical zones', zones.length === 3 && ['fridge', 'freezer', 'pantry'].every((z) => zones.some((x) => x.id === z)), zones.map((z) => z.id).join(','))
+const shelves = await idb('shelves')
+pass('shelves: store empty', shelves.length === 0, `${shelves.length} shelf(s)`)
 await nav('/settings')
-await clickText('Zones')
-await sleep(600)
-await clickText('Shelves (0)') // first zone (Fridge)
-await sleep(400)
-await setInput('input[placeholder="e.g. Fridge Door"]', 'Test Shelf')
-await ev(`(() => {
-  const el = document.querySelector('input[placeholder="e.g. Fridge Door"]')
-  el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-  return true
-})()`)
-await sleep(600)
-let shelves = await idb('shelves')
-pass('shelf: created', shelves.some((s) => s.name === 'Test Shelf'), `${shelves.length} shelf(s)`)
-const shelfId = shelves.find((s) => s.name === 'Test Shelf')?.id
-await clickText('remove')
-await sleep(700)
-shelves = await idb('shelves')
-pass('shelf: delete did not crash', !exceptions.some((e) => /shelfId|DexieError/i.test(e)), exceptions.filter((e) => /shelfId|DexieError/i.test(e))[0] || 'no shelf errors')
-pass('shelf: actually removed', !shelves.some((s) => s.id === shelfId))
-const toms = await idb('tombstones')
-pass('shelf: tombstone written', toms.some((t) => t.coll === 'shelves' && t.id === shelfId))
+const stext = await bodyText()
+pass('settings: Zones tab removed', !stext.includes('Zones'))
+await nav('/inventory')
+const itext = await bodyText()
+pass('stock: Fridge/Freezer/Pantry chips shown', itext.includes('Fridge (') && itext.includes('Freezer (') && itext.includes('Pantry ('))
+pass('stock: no Rack/Counter chips', !itext.includes('Rack') && !itext.includes('Counter'))
 
 // ═══ TEST 3: Escape closes only the topmost modal ═══
 await nav('/')
-await clickText('Add item')
+await clickText('Add')
 await sleep(600)
 await ev(`(() => {
   const el = document.querySelector('button[title="Change icon"]')
@@ -201,7 +197,11 @@ pass('escape: second Escape closed the form', !text.includes('Display name'))
 
 // ═══ TEST 4: barcode-only identify (no photo) ═══
 await nav('/')
-await clickText('Snap')
+await ev(`(() => {
+  const el = document.querySelector('button[title="Snap & Identify"]')
+  if (el) { el.click(); return true }
+  return false
+})()`)
 await sleep(600)
 await setInput('input[placeholder="Type or scan (optional)"]', '1234567890123')
 await sleep(300)
@@ -218,7 +218,7 @@ for (let i = 0; i < 10; i++) {
 pass('barcode-only: pipeline ran without photo', barcodeOk,
   text.includes('Confirm product') ? 'OFF match → confirm form' : (text.includes('No match for barcode') ? 'friendly not-found shown' : 'no progress'))
 
-// ═══ TEST 5: inventory status filter ═══
+// ═══ TEST 5: inventory status + zone filters ═══
 await nav('/inventory')
 text = await bodyText()
 const oatBefore = text.includes('Oat Milk')
@@ -228,10 +228,15 @@ text = await bodyText()
 // Oat Milk has qty 2 → must be hidden by the "Out" filter; no seed item has qty 0
 pass('filter: "Out" chip hides in-stock items', oatBefore && !text.includes('Oat Milk'), `before=${oatBefore} after=${text.includes('Oat Milk')}`)
 pass('filter: empty state shown', text.includes('Nothing here yet'))
-await clickText('In stock')
+await clickExact('All')
 await sleep(700)
 text = await bodyText()
-pass('filter: "In stock" chip shows items', text.includes('Oat Milk'))
+pass('filter: "All" chip restores items', text.includes('Oat Milk'))
+// Expiring filter: seed Ketchup is expired (-2 days), Basmati Rice is 300 days out
+await clickText('Expiring')
+await sleep(700)
+text = await bodyText()
+pass('filter: "Expiring" shows expired Ketchup, hides fresh Basmati', text.includes('Ketchup') && !text.includes('Basmati Rice'))
 
 // ═══ TEST 6: imperial display (was dead code) ═══
 await nav('/settings')
