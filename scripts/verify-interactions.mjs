@@ -232,11 +232,11 @@ await clickExact('All')
 await sleep(700)
 text = await bodyText()
 pass('filter: "All" chip restores items', text.includes('Oat Milk'))
-// Expiring filter: seed Ketchup is expired (-2 days), Basmati Rice is 300 days out
+// Expiring filter: seed Tomatoes are expired (-2 days), Basmati Rice is 300 days out
 await clickText('Expiring')
 await sleep(700)
 text = await bodyText()
-pass('filter: "Expiring" shows expired Ketchup, hides fresh Basmati', text.includes('Ketchup') && !text.includes('Basmati Rice'))
+pass('filter: "Expiring" shows expired Tomatoes, hides fresh Basmati', text.includes('Tomatoes') && !text.includes('Basmati Rice'))
 
 // ═══ TEST 6: imperial display (was dead code) ═══
 await nav('/settings')
