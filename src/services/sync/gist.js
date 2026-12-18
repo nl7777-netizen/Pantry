@@ -158,10 +158,17 @@ export async function syncNow(settings, onStep = () => {}) {
 
   // Apply merged state locally.
   await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.receipts, db.tombstones], async () => {
-    for (const coll of ['zones', 'shelves', 'catalog', 'items', 'shopping', 'receipts']) {
+    for (const coll of ['zones', 'shelves', 'catalog', 'items', 'shopping']) {
       await db[coll].clear()
       await db[coll].bulkPut(merged.data[coll])
     }
+    // Receipt photos live only on the device that captured them: gatherLocal()
+    // strips `image` to keep the gist payload small, and remote receipts never
+    // carried one. Re-attach local photos before replacing the rows — otherwise
+    // every single sync would wipe every receipt photo on this device.
+    const photos = new Map((await db.receipts.toArray()).map((r) => [r.id, r.image]))
+    await db.receipts.clear()
+    await db.receipts.bulkPut(merged.data.receipts.map((r) => ({ ...r, image: photos.get(r.id) || '' })))
     await db.tombstones.clear()
     await db.tombstones.bulkPut(merged.data.tombstones)
     await pruneTombstones()
