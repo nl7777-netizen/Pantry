@@ -139,7 +139,9 @@ export async function saveCatalogRecord(rec) {
     category: rec.category || '',
     iconId: rec.iconId || matchIcon(rec.name, rec.category) || 'box',
     tint: rec.tint || '',
-    thumb: rec.thumb ?? null,
+    // Keep an already-saved photo when the incoming record has none — a
+    // re-scan (OFF hit or AI pass without an image) must not wipe it.
+    thumb: rec.thumb ?? existing?.thumb ?? null,
     zone: rec.zone || rec.storageZone || 'pantry',
     shelfLifeUnopenedDays: Number(rec.shelfLifeUnopenedDays) || 30,
     shelfLifeOpenedDays: Number(rec.shelfLifeOpenedDays) || 3,
@@ -153,7 +155,9 @@ export async function saveCatalogRecord(rec) {
     // merge into an existing same-barcode record to avoid duplicates
     const dup = await db.catalog.where('barcode').equals(String(rec.barcode)).first()
     if (dup && dup.id !== record.id) {
-      const merged = { ...dup, ...record, id: dup.id, createdAt: dup.createdAt }
+      // Same barcode: fold into the existing row. Keep whichever photo exists —
+      // an image-less re-scan must not erase the one already on the row.
+      const merged = { ...dup, ...record, id: dup.id, createdAt: dup.createdAt, thumb: record.thumb ?? dup.thumb }
       await db.catalog.put(merged)
       return merged
     }
