@@ -5,6 +5,7 @@ import { ToastProvider } from './components/Toast.jsx'
 import Inventory from './pages/Inventory.jsx'
 import ShoppingList from './pages/ShoppingList.jsx'
 import CatalogPage from './pages/CatalogPage.jsx'
+import StoreCatalogPage from './pages/StoreCatalogPage.jsx'
 import AssistantPage from './pages/AssistantPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 
@@ -20,6 +21,7 @@ export default function App() {
             <Route path="/inventory" element={<Inventory />} />
             <Route path="/shopping" element={<ShoppingList />} />
             <Route path="/catalog" element={<CatalogPage />} />
+            <Route path="/stores" element={<StoreCatalogPage />} />
             <Route path="/assistant" element={<AssistantPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

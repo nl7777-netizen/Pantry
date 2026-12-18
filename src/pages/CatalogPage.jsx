@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Search, Plus, Merge, Trash2, PackagePlus } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Search, Plus, Merge, Trash2, PackagePlus, Store } from 'lucide-react'
 import { db, uid } from '../db/db.js'
 import { FoodIcon, categoryById, CATEGORIES } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
@@ -14,6 +15,7 @@ const norm = (s) => String(s || '').toLowerCase().trim()
 
 export default function CatalogPage() {
   const toast = useToast()
+  const navigate = useNavigate()
   const catalog = useLiveQuery(() => db.catalog.orderBy('lastUsed').reverse().toArray(), []) || []
   const zones = useLiveQuery(() => db.zones.orderBy('order').toArray(), []) || []
   const [q, setQ] = useState('')
@@ -94,9 +96,14 @@ export default function CatalogPage() {
           <h1 className="text-2xl font-extrabold tracking-tight">Product catalog</h1>
           <p className="text-sm text-ink/50">{catalog.length} saved products — future scans & snaps recognize these instantly.</p>
         </div>
-        <button className="btn-primary px-3.5 py-2 text-sm" onClick={() => setEditFor({})}>
-          <Plus size={15} /> New
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button className="btn-soft px-3.5 py-2 text-sm" onClick={() => navigate('/stores')} title="Search Australian supermarket products">
+            <Store size={15} className="text-terra-500" /> Browse stores
+          </button>
+          <button className="btn-primary px-3.5 py-2 text-sm" onClick={() => setEditFor({})}>
+            <Plus size={15} /> New
+          </button>
+        </div>
       </div>
 
       <div className="relative">
