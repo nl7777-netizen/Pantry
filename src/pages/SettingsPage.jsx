@@ -319,7 +319,7 @@ function SyncHubForm({ s }) {
     }
   }
 
-  const lastAt = sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString() : 'never'
+  const lastAt = sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString('en-AU') : 'never'
 
   return (
     <div className="space-y-4">

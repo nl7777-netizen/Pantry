@@ -337,7 +337,7 @@ export const ICONS = [
     ],
   },
   {
-    id: 'zucchini', label: 'Zucchini', kw: ['zucchini', 'courgette'], cat: 'produce',
+    id: 'zucchini', label: 'Courgette', kw: ['zucchini', 'courgette'], cat: 'produce',
     s: [
       { d: 'M5.5 18c-1.5-1.5-1-4 1.5-7S13 5.5 15.5 6c2 .4 3 2.5 2 4.5-1 2.5-4.5 6-7.5 7.5-2.5 1.2-4.5 1-4.5 0z', f: P.greenD },
       { d: 'M9 14.5l1 1 M12 11l1 1 M15 8l1 1', s: P.leaf, w: 1.2 },
@@ -435,7 +435,7 @@ export const ICONS = [
     ],
   },
   {
-    id: 'yogurt', label: 'Yogurt', kw: ['yogurt', 'yoghurt'], cat: 'dairy',
+    id: 'yogurt', label: 'Yoghurt', kw: ['yogurt', 'yoghurt'], cat: 'dairy',
     s: [
       { d: 'M6 8h12l-1.5 11c-.1 1-1 1.8-2 1.8h-5c-1 0-1.9-.8-2-1.8L6 8z', f: P.white },
       { r: [5, 6, 14, 2.5, 1], f: P.blue },
@@ -580,7 +580,7 @@ export const ICONS = [
     ],
   },
   {
-    id: 'shrimp', label: 'Shrimp', kw: ['shrimp', 'prawn', 'prawns'], cat: 'seafood',
+    id: 'shrimp', label: 'Prawns', kw: ['shrimp', 'prawn', 'prawns'], cat: 'seafood',
     s: [
       { d: 'M15 5c3.5 0 6 2.5 6 5.5 0 4-3.5 6.5-7 6.5h-3c-1.5 0-2.5 1-2.5 2.5 0 1 .8 2 2 2.5', s: P.orange, w: 3 },
       { d: 'M8.5 21.5 6 23l.5-3z', f: P.orange },
@@ -707,7 +707,7 @@ export const ICONS = [
     ],
   },
   {
-    id: 'jam', label: 'Jam / Jelly', kw: ['jam', 'jelly', 'marmalade', 'preserve'], cat: 'staples',
+    id: 'jam', label: 'Jam', kw: ['jam', 'jelly', 'marmalade', 'preserve'], cat: 'staples',
     s: [
       { r: [6, 8, 12, 12, 3], f: P.pink },
       { r: [7, 5, 10, 3, 1], f: P.red },
@@ -1051,7 +1051,7 @@ export const ICONS = [
     ],
   },
   {
-    id: 'cookie', label: 'Cookie', kw: ['cookie', 'cookies', 'biscuit', 'biscuits'], cat: 'snacks',
+    id: 'cookie', label: 'Biscuit', kw: ['cookie', 'cookies', 'biscuit', 'biscuits'], cat: 'snacks',
     s: [
       { c: [12, 12, 7.5], f: P.sand },
       { c: [9.5, 10, 0.9], f: P.brownD },
@@ -1070,7 +1070,7 @@ export const ICONS = [
     ],
   },
   {
-    id: 'candy', label: 'Candy', kw: ['candy', 'sweet', 'lolly', 'toffee'], cat: 'snacks',
+    id: 'candy', label: 'Lolly', kw: ['candy', 'sweet', 'lolly', 'toffee'], cat: 'snacks',
     s: [
       { d: 'M8.5 12 5 9l.5 3L5 15l3.5-3z', f: P.pink },
       { d: 'M15.5 12 19 9l-.5 3 .5 3-3.5-3z', f: P.pink },
@@ -1370,7 +1370,7 @@ export const ICONS = [
     ],
   },
   {
-    id: 'foil', label: 'Aluminum Foil', kw: ['foil', 'aluminum', 'aluminium'], cat: 'household',
+    id: 'foil', label: 'Aluminium Foil', kw: ['foil', 'aluminum', 'aluminium'], cat: 'household',
     s: [
       { r: [5, 7, 14, 10, 1.5], f: P.gray },
       { d: 'M5 10.5h14', s: P.grayD, w: 1.2 },

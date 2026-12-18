@@ -130,7 +130,7 @@ export default function CatalogPage() {
                     </span>
                   )}
                   <span className="text-[10px] text-ink/40 font-semibold">
-                    {c.zone} · {c.shelfLifeUnopenedDays || '—'}d unopened · last used {new Date(c.lastUsed).toLocaleDateString()}
+                    {c.zone} · {c.shelfLifeUnopenedDays || '—'}d unopened · last used {new Date(c.lastUsed).toLocaleDateString('en-AU')}
                   </span>
                 </div>
               </div>
