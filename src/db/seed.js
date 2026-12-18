@@ -40,15 +40,15 @@ export async function seedIfEmpty() {
     mkCatalog({ name: 'Baby Spinach', brand: 'Green Valley', unit: 'g', packSize: '200 g', category: 'produce', zone: 'fridge', unopened: 7, opened: 3, barcode: '9012345670004' }),
     mkCatalog({ name: 'Cheddar Cheese', brand: 'Alpine', unit: 'g', packSize: '250 g', category: 'dairy', zone: 'fridge', unopened: 30, opened: 10, barcode: '9012345670005' }),
     mkCatalog({ name: 'Greek Yogurt', brand: 'Olympus', unit: 'g', packSize: '500 g', category: 'dairy', zone: 'fridge', unopened: 14, opened: 5, barcode: '9012345670006' }),
-    mkCatalog({ name: 'Bananas', unit: 'pcs', category: 'produce', zone: 'counter', unopened: 7, opened: 4 }),
-    mkCatalog({ name: 'Tomatoes', unit: 'pcs', category: 'produce', zone: 'counter', unopened: 10, opened: 5 }),
+    mkCatalog({ name: 'Bananas', unit: 'pcs', category: 'produce', zone: 'pantry', unopened: 7, opened: 4 }),
+    mkCatalog({ name: 'Tomatoes', unit: 'pcs', category: 'produce', zone: 'pantry', unopened: 10, opened: 5 }),
     mkCatalog({ name: 'Basmati Rice', brand: 'Royal', unit: 'kg', packSize: '2 kg', category: 'staples', zone: 'pantry', unopened: 365, opened: 180, barcode: '9012345670009' }),
     mkCatalog({ name: 'Spaghetti', brand: 'Pasta Fresca', unit: 'g', packSize: '500 g', category: 'noodles', zone: 'pantry', unopened: 540, opened: 365, barcode: '9012345670010' }),
-    mkCatalog({ name: 'Extra Virgin Olive Oil', brand: 'Oliva', unit: 'mL', packSize: '750 mL', category: 'sauces', zone: 'rack', unopened: 540, opened: 365, barcode: '9012345670011' }),
+    mkCatalog({ name: 'Extra Virgin Olive Oil', brand: 'Oliva', unit: 'mL', packSize: '750 mL', category: 'sauces', zone: 'pantry', unopened: 540, opened: 365, barcode: '9012345670011' }),
     mkCatalog({ name: 'Dried Lentils', unit: 'kg', packSize: '1 kg', category: 'staples', zone: 'pantry', unopened: 720, opened: 365, barcode: '9012345670012' }),
     mkCatalog({ name: 'Butter', brand: 'Alpine', unit: 'g', packSize: '250 g', category: 'dairy', zone: 'fridge', unopened: 45, opened: 14, barcode: '9012345670013' }),
     mkCatalog({ name: 'Frozen Peas', brand: 'Green Valley', unit: 'kg', packSize: '1 kg', category: 'frozen', zone: 'freezer', unopened: 365, opened: 180, barcode: '9012345670014' }),
-    mkCatalog({ name: 'Ketchup', brand: 'Tomato Co', unit: 'mL', packSize: '500 mL', category: 'sauces', zone: 'rack', unopened: 365, opened: 90, barcode: '9012345670015' }),
+    mkCatalog({ name: 'Ketchup', brand: 'Tomato Co', unit: 'mL', packSize: '500 mL', category: 'sauces', zone: 'pantry', unopened: 365, opened: 90, barcode: '9012345670015' }),
   ]
   await db.catalog.bulkPut(catalog)
 
@@ -80,22 +80,22 @@ export async function seedIfEmpty() {
     item(catalog[3], 1, 'fridge', 3), // amber
     item(catalog[4], 1, 'fridge', 12, { opened: true }),
     item(catalog[5], 1, 'fridge', 9),
-    item(catalog[6], 6, 'counter', 4), // bananas — amber
-    item(catalog[7], 4, 'counter', 6),
+    item(catalog[6], 6, 'pantry', 4), // bananas — amber
+    item(catalog[7], 4, 'pantry', 6),
     item(catalog[8], 1, 'pantry', 300),
     item(catalog[9], 1, 'pantry', 500),
-    item(catalog[10], 1, 'rack', 400),
+    item(catalog[10], 1, 'pantry', 400),
     item(catalog[11], 1, 'pantry', 365),
     item(catalog[12], 1, 'fridge', 20),
     item(catalog[13], 1, 'freezer', 180),
-    item(catalog[14], 1, 'rack', -2, { notes: 'Check the date' }), // expired — red
+    item(catalog[14], 1, 'pantry', -2, { notes: 'Check the date' }), // expired — red
   ]
   await db.items.bulkPut(items)
 
   await db.shopping.bulkPut([
     { id: uid(), name: 'Coffee Beans', qty: 1, unit: 'pack', iconId: 'coffee', tint: '', category: 'beverages', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
-    { id: uid(), name: 'Sourdough Bread', qty: 1, unit: 'pcs', iconId: 'bread', tint: '', category: 'baking', zoneId: 'counter', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
-    { id: uid(), name: 'Lemons', qty: 3, unit: 'pcs', iconId: 'lemon', tint: '', category: 'produce', zoneId: 'counter', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
+    { id: uid(), name: 'Sourdough Bread', qty: 1, unit: 'pcs', iconId: 'bread', tint: '', category: 'baking', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
+    { id: uid(), name: 'Lemons', qty: 3, unit: 'pcs', iconId: 'lemon', tint: '', category: 'produce', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
   ])
 
   // merge, don't overwrite — a raw put() would wipe existing AI/sync settings

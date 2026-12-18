@@ -9,7 +9,8 @@ import { callVision, parseJsonLoose, friendlyError, noProviderError, providerOrd
 
 const CATEGORIES =
   'produce, dairy, eggs, meat, seafood, staples, sauces, spices, noodles, snacks, baking, beverages, frozen, household'
-const ZONES = 'fridge, freezer, pantry, rack, counter'
+const ZONES = 'fridge, freezer, pantry'
+const ZONE_IDS = new Set(['fridge', 'freezer', 'pantry'])
 
 const VISION_PROMPT = `You are a grocery product identification engine. Identify the EXACT product shown in this photo${' (use Google Search to verify the real-world product when available)'}.
 Extract: exact brand, full product name, pack size / net weight, category, typical storage zone, and typical shelf life in days (unopened and after opening).
@@ -106,7 +107,7 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
     packSize: obj.packSize || '',
     unit: obj.unit || 'pcs',
     category: obj.category || '',
-    storageZone: obj.storageZone || 'pantry',
+    storageZone: ZONE_IDS.has(obj.storageZone) ? obj.storageZone : 'pantry',
     shelfLifeUnopenedDays: Number(obj.shelfLifeUnopenedDays) || 30,
     shelfLifeOpenedDays: Number(obj.shelfLifeOpenedDays) || 3,
     url: obj.url || '',

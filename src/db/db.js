@@ -2,6 +2,13 @@ import Dexie from 'dexie'
 
 export const db = new Dexie('PantryDB')
 
+/** The only three storage zones the app supports (v3 simplification). */
+export const DEFAULT_ZONES = [
+  { id: 'fridge', name: 'Fridge', order: 0, kind: 'fridge' },
+  { id: 'freezer', name: 'Freezer', order: 1, kind: 'freezer' },
+  { id: 'pantry', name: 'Pantry', order: 2, kind: 'pantry' },
+]
+
 db.version(1).stores({
   zones: 'id, order',
   shelves: 'id, zoneId, order',
@@ -17,19 +24,45 @@ db.version(2).stores({
   receipts: 'id, createdAt',
 })
 
-export const DEFAULT_ZONES = [
-  { id: 'fridge', name: 'Fridge', order: 0, kind: 'fridge' },
-  { id: 'freezer', name: 'Freezer', order: 1, kind: 'freezer' },
-  { id: 'pantry', name: 'Pantry', order: 2, kind: 'pantry' },
-  { id: 'rack', name: 'Spice & Sauce Rack', order: 3, kind: 'rack' },
-  { id: 'counter', name: 'Counter / Fruit Bowl', order: 4, kind: 'counter' },
-]
+// v3: simplify storage to exactly three zones — Fridge, Freezer, Pantry.
+// Data-only migration (no schema change; the shelves table stays for
+// sync/backup compatibility but is emptied and tombstoned):
+//   • items / shopping / catalog rows in any other zone move to Pantry
+//   • all shelves are deleted (item.shelfId cleared)
+//   • extra zones are deleted
+//   • tombstones are written for the deleted zones/shelves so a later Gist
+//     sync cannot resurrect them.
+db.version(3).upgrade(async (tx) => {
+  const KEEP = new Set(['fridge', 'freezer', 'pantry'])
+  const now = Date.now()
+  await tx.table('zones').bulkPut(DEFAULT_ZONES)
+  const extra = (await tx.table('zones').toArray()).filter((z) => !KEEP.has(z.id))
+  await tx.table('items').toCollection().modify((i) => {
+    if (!KEEP.has(i.zoneId)) {
+      i.zoneId = 'pantry'
+      i.updatedAt = now
+    }
+    i.shelfId = null // shelves no longer exist
+  })
+  await tx.table('shopping').toCollection().modify((s) => {
+    if (!KEEP.has(s.zoneId)) s.zoneId = 'pantry'
+  })
+  await tx.table('catalog').toCollection().modify((c) => {
+    if (c.zone && !KEEP.has(c.zone)) c.zone = 'pantry'
+  })
+  const shelves = await tx.table('shelves').toArray()
+  await tx.table('shelves').clear()
+  await tx.table('zones').delete(extra.map((z) => z.id))
+  await tx.table('tombstones').bulkPut([
+    ...extra.map((z) => ({ id: z.id, coll: 'zones', at: now })),
+    ...shelves.map((s) => ({ id: s.id, coll: 'shelves', at: now })),
+  ])
+})
 
 const SETTINGS_KEY = 'app'
 
 export const DEFAULT_SETTINGS = {
   units: 'metric', // 'metric' | 'imperial'
-  view: 'grid', // 'grid' | 'list' | 'board'
   seeded: false,
   ai: {
     lm: { baseUrl: 'http://localhost:1234/v1', key: '', chatModel: '', visionModel: '' },
