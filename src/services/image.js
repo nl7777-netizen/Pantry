@@ -49,6 +49,10 @@ export async function compressImage(src, maxDim = 1024, quality = 0.75) {
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d')
+  // JPEG has no alpha channel: fill white first, or transparent pixels in the
+  // source (PNG/WebP) encode as black — corrupting AI vision input and thumbs.
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, w, h)
   ctx.drawImage(img, 0, 0, w, h)
   return { dataUrl: await canvasToDataUrl(canvas, 'image/jpeg', quality), width: w, height: h }
 }
@@ -65,6 +69,9 @@ export async function makeThumb(src, size = 256) {
   canvas.width = size
   canvas.height = size
   const ctx = canvas.getContext('2d')
+  // White base: JPEG drops alpha, so transparent source pixels would encode black.
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, size, size)
   ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size)
   return new Promise((resolve, reject) => {
     canvas.toBlob(
