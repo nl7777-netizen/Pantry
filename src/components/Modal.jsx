@@ -17,15 +17,18 @@ export default function Modal({ title, onClose, children, wide = false, footer }
     const onKey = (e) => {
       if (e.key === 'Escape' && modalStack[modalStack.length - 1] === id) onCloseRef.current?.()
     }
-    window.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      const i = modalStack.indexOf(id)
-      if (i !== -1) modalStack.splice(i, 1)
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
-    }
-  }, [])
+      window.addEventListener('keydown', onKey)
+      document.body.style.overflow = 'hidden'
+      return () => {
+        const i = modalStack.indexOf(id)
+        if (i !== -1) modalStack.splice(i, 1)
+        window.removeEventListener('keydown', onKey)
+        // Only release the scroll lock when the last modal closes — nested
+        // modals (e.g. IconPicker inside ItemForm) must not re-enable page
+        // scrolling behind a still-open outer modal.
+        if (modalStack.length === 0) document.body.style.overflow = ''
+      }
+    }, [])
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center">
