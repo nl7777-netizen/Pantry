@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Camera, Search, Trash2, Link2, Store } from 'lucide-react'
+import { Camera, Search, Trash2, Link2 } from 'lucide-react'
 import Modal from './Modal.jsx'
 import IconPicker from './IconPicker.jsx'
 import SnapFlow from './SnapFlow.jsx'
@@ -11,7 +11,6 @@ import { todayStr, addDays, fmtDate } from '../utils/freshness.js'
 import { UNITS, unitLabel } from '../utils/units.js'
 import { rankCatalog } from '../utils/quickPick.js'
 import { deleteItem } from '../services/inventory.js'
-import { searchStoreProducts, importStoreProduct } from '../services/storeCatalog.js'
 import { useToast } from './Toast.jsx'
 
 const norm = (s) => String(s || '').toLowerCase().trim()
@@ -23,7 +22,6 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
   const [showIconPicker, setShowIconPicker] = useState(false)
   const [catQuery, setCatQuery] = useState('')
   const [catalog, setCatalog] = useState([])
-  const [storeMatches, setStoreMatches] = useState([])
   const [catActive, setCatActive] = useState(-1)
   const [catSearched, setCatSearched] = useState(false)
   const [form, setForm] = useState(() => ({
@@ -60,13 +58,11 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
 
   // Catalog quick-pick results — ranked by match quality (exact → prefix →
   // contains → brand/barcode → close spelling), with the top match
-  // preselected so Enter can pick it. When nothing local matches, we also
-  // search the bundled supermarket catalog so the product can be imported.
+  // preselected so Enter can pick it.
   useEffect(() => {
     const t = norm(catQuery)
     if (t.length < 2) {
       setCatalog([])
-      setStoreMatches([])
       setCatSearched(false)
       setCatActive(-1)
       return
@@ -75,22 +71,12 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
     setCatSearched(false)
     db.catalog
       .toArray()
-      .then(async (all) => {
+      .then((all) => {
         if (cancelled) return
         const ranked = rankCatalog(all, t)
         setCatalog(ranked)
         setCatSearched(true)
         setCatActive(ranked.length ? 0 : -1)
-        if (ranked.length) {
-          setStoreMatches([])
-        } else {
-          try {
-            const sm = await searchStoreProducts(catQuery, { limit: 6 })
-            if (!cancelled) setStoreMatches(sm)
-          } catch {
-            if (!cancelled) setStoreMatches([])
-          }
-        }
       })
       .catch(() => {})
     return () => {
@@ -122,33 +108,6 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
       zoneId: c.zone || f.zoneId,
       expiryDate: c.shelfLifeUnopenedDays ? todayStr(c.shelfLifeUnopenedDays) : f.expiryDate,
     }))
-  }
-
-  // Import a bundled supermarket product into the catalog and select it, so the
-  // item is linked to a real product record (and future quick-picks find it).
-  const pickStoreProduct = async (p) => {
-    try {
-      const row = await importStoreProduct(p)
-      if (!row) return
-      setCatalog([])
-      setStoreMatches([])
-      setCatQuery('')
-      setForm((f) => ({
-        ...f,
-        catalogId: row.id,
-        name: row.name,
-        iconId: row.iconId,
-        tint: row.tint,
-        thumb: row.thumb,
-        useThumb: row.useThumb !== false,
-        unit: row.unit,
-        zoneId: row.zone || f.zoneId,
-        expiryDate: row.shelfLifeUnopenedDays ? todayStr(row.shelfLifeUnopenedDays) : f.expiryDate,
-      }))
-      toast(`${p.name} added from ${p.store}`)
-    } catch {
-      toast('Could not add that product')
-    }
   }
 
   // "Opened vs Unopened" — auto-adjust the recommended use-by from the catalog:
@@ -275,38 +234,7 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
               ))}
             </div>
           )}
-          {catSearched && !catalog.length && storeMatches.length > 0 && (
-            <>
-              <div className="mt-1.5 rounded-xl overflow-hidden border border-creamdark bg-white">
-                <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wide text-ink/40 flex items-center gap-1">
-                  <Store size={11} /> Supermarket products
-                </p>
-                {storeMatches.map((p) => (
-                  <button
-                    type="button"
-                    key={`${p.store}:${p.sourceId}:${p.name}`}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-left border-b border-creamdark last:border-0 hover:bg-creamdark/40"
-                    onClick={() => pickStoreProduct(p)}
-                  >
-                    <span className="w-[30px] h-[30px] rounded-lg bg-creamdark/40 flex items-center justify-center shrink-0 overflow-hidden">
-                      <FoodIcon iconId={matchIcon(p.name, p.category) || 'box'} size={22} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold truncate">{p.name}</span>
-                      <span className="block text-[11px] text-ink/45 truncate">
-                        {[p.brand, p.store].filter(Boolean).join(' · ') || p.store}
-                      </span>
-                    </span>
-                    <Link2 size={14} className="text-ink/30" />
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1 text-[11px] text-ink/40">
-                No saved match yet — pick a supermarket product to add it to your catalog, or save to add “{catQuery.trim()}” as a new item.
-              </p>
-            </>
-          )}
-          {catSearched && !catalog.length && !storeMatches.length && (
+          {catSearched && !catalog.length && (
             <p className="mt-1.5 text-[11px] text-ink/40">
               No catalog match — saving will add “{catQuery.trim()}” as a new item.
             </p>

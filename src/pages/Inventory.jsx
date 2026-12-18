@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useNavigate } from 'react-router-dom'
-import { Plus, Search, Camera, LayoutGrid, List, Zap, Clock, Receipt, ArrowUpDown, Store } from 'lucide-react'
+import { Plus, Search, Camera, LayoutGrid, List, Zap, Clock, Receipt, ArrowUpDown } from 'lucide-react'
 import { db } from '../db/db.js'
 import { getSettings, setSettings, uid } from '../db/db.js'
 import { todayStr, freshness } from '../utils/freshness.js'
@@ -19,7 +18,6 @@ const VIEWS = [
 ]
 
 export default function Inventory() {
-  const navigate = useNavigate()
   const items = useLiveQuery(() => db.items.toArray(), []) || []
   const zones = useLiveQuery(() => db.zones.orderBy('order').toArray(), []) || []
   const settings = useLiveQuery(() => getSettings(), [])
@@ -98,9 +96,6 @@ export default function Inventory() {
           </button>
           <button className="btn-soft px-3 py-2 text-xs" onClick={() => setShowReceipt(true)} title="Scan a receipt">
             <Receipt size={15} className="text-terra-500" />
-          </button>
-          <button className="btn-soft px-3 py-2 text-xs" onClick={() => navigate('/stores')} title="Search supermarket products">
-            <Store size={15} className="text-terra-500" />
           </button>
           <button className="btn-primary px-3.5 py-2" onClick={() => setShowAdd(true)}>
             <Plus size={16} /> Add

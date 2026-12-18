@@ -8,9 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "icons": "node scripts/generate-icons.mjs",
-    "catalog:build": "node scripts/build-store-catalog.mjs",
-    "catalog:offline": "node scripts/build-store-catalog.mjs --offline"
+    "icons": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
     "dexie": "^4.0.8",

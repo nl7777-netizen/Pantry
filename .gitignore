@@ -11,6 +11,3 @@ npm-install.log
 .dsh-tool-vision/
 shot-*.png
 docs-shots/
-
-# research / scratch
-.probe-tmp/
