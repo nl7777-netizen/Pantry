@@ -189,7 +189,7 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold truncate">{c.name}</span>
                     <span className="block text-[11px] text-ink/45 truncate">
-                      {c.brand || '—'} · {c.packSize || c.unit}
+                      {[c.brand, c.store].filter(Boolean).join(' · ') || '—'} · {c.packSize || c.unit}
                     </span>
                   </span>
                   <Link2 size={14} className="text-ink/30" />

@@ -121,7 +121,7 @@ export default function CatalogPage() {
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-sm truncate">{c.name}</p>
                 <p className="text-[11px] text-ink/45 truncate">
-                  {[c.brand, c.packSize, c.barcode && `#${c.barcode}`].filter(Boolean).join(' · ') || '—'}
+                  {[c.brand, c.store, c.packSize, c.barcode && `#${c.barcode}`].filter(Boolean).join(' · ') || '—'}
                 </p>
                 <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                   {cb && (
@@ -207,6 +207,7 @@ function CatalogEditor({ record, zones, onSaved, onClose }) {
     id: record?.id || '',
     barcode: record?.barcode || '',
     brand: record?.brand || '',
+    store: record?.store || '',
     name: record?.name || '',
     packSize: record?.packSize || '',
     unit: record?.unit || 'pcs',
@@ -258,6 +259,10 @@ function CatalogEditor({ record, zones, onSaved, onClose }) {
         <label className="text-xs font-bold text-ink/50">
           Brand
           <input className="field mt-1" value={f.brand} onChange={(e) => set('brand', e.target.value)} />
+        </label>
+        <label className="text-xs font-bold text-ink/50">
+          Store
+          <input className="field mt-1" value={f.store} onChange={(e) => set('store', e.target.value)} placeholder="e.g. Woolworths, Tong Li" />
         </label>
         <label className="text-xs font-bold text-ink/50">
           Barcode

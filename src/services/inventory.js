@@ -129,6 +129,7 @@ export async function saveCatalogRecord(rec) {
     id: rec.id || uid(),
     barcode: rec.barcode || '',
     brand: rec.brand || '',
+    store: rec.store ?? existing?.store ?? '',
     name: rec.name || 'Product',
     unit: rec.unit || 'pcs',
     packSize: rec.packSize || '',

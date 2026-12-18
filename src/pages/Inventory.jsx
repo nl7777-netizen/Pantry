@@ -271,7 +271,9 @@ function BatchMode({ zones, onDone, onClose }) {
                 <FoodIcon iconId={c.iconId} tint={c.tint} size={36} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-xs font-bold truncate">{c.name}</span>
-                  <span className="block text-[10px] text-ink/45 truncate">{zoneMap[c.zone]?.name || '—'}</span>
+                  <span className="block text-[10px] text-ink/45 truncate">
+                    {[zoneMap[c.zone]?.name, c.store].filter(Boolean).join(' · ') || '—'}
+                  </span>
                 </span>
                 {added[c.id] > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 min-w-[1.3rem] h-5 px-1 rounded-full bg-terra-500 text-white text-[10px] font-bold flex items-center justify-center">
