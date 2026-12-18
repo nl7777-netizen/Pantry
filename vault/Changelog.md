@@ -3,7 +3,50 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Clear pantry & shopping list (with warning)
+## 2026-12-19 (latest) — Full bug audit: eight fixes across UI, data & sync
+
+Four-way parallel audit of the whole codebase (UI components, data/services,
+pages/flows, config/deploy/SW). Config & deploy came back clean end-to-end.
+Eight confirmed bugs found and fixed; verified with `npm run build`, DOM
+render of all six routes (zero console errors/exceptions), and the CDP
+interaction suite — now 28 tests (the corrupt-shopping-row session added 4),
+all green. Shipped live as `index-kJXdG0Ev.js` (commits 78f020b…86139c1).
+
+- **Catalog data loss (High)** — `catalog.id` is the primary key (not
+  auto-increment), so every manual "New" product saved with `id: ''` and
+  silently overwrote the previous one. `CatalogEditor.save()` now assigns
+  `uid()` when the record has no id.
+- **Unguarded DB writes (High)** — delete in Items.jsx (card + row) and the
+  ConsumePresets buttons ("Used half" / "Finished") awaited writes with no
+  try/catch or busy guard; ItemForm save/remove had the same gap. All now
+  toast on failure (`Could not delete/update/save: …`) and keep the form
+  open with the user's input on error.
+- **Nested-modal scroll lock (High mechanism)** — Modal.jsx reset
+  `body.overflow` unconditionally on unmount, so closing IconPicker inside
+  ItemForm released the lock while the form was still open. Now ref-counted
+  against the modal stack.
+- **Icon matcher substring bug (Medium)** — `matchIcon` used raw
+  `text.includes(kw)`: "kale" matched keyword "ale" (beer icon), "hamburger
+  buns" matched "ham". Now word-boundary anchored with plural suffixes
+  (s/es and consonant-y → -ies, so "strawberries" → strawberry). Added
+  keywords: chilli flakes, peppercorn(s), snap peas, full cream milk.
+- **Batch restock race (Low)** — Inventory.jsx read the per-item tap count
+  from React state before awaiting two DB writes; rapid taps both saw 0 and
+  the badge / "Done (N)" total undercounted. Now a synchronous ref mirror
+  updated right after each write.
+- **SettingsPage (Low)** — `doImport`'s finally block dereferenced
+  `fileRef.current` (null if the user navigated away mid-import); `doSync`
+  wrote back the `sync` object captured at call start, clobbering token/gist
+  edits saved during the sync. Null guard + re-read persisted settings.
+- **Seed comments** — fixed six mojibake em-dashes (cosmetic).
+
+Known non-bugs documented, not fixed: Toast timer handle not cleared on
+manual dismiss (ids monotonic, dismiss idempotent — no functional impact);
+out-of-order Undo toasts restoring stale quantities (design tradeoff);
+US customary fl oz/cups in an AU-locale app (product decision); no eggplant/
+raspberry icons (data gap → box fallback).
+
+## 2026-12-19 — Clear pantry & shopping list (with warning)
 
 New destructive action in Settings → Data: **"Clear pantry & shopping list"**
 wipes every stock item and every shopping-list entry in one transaction.
