@@ -3,7 +3,26 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Provider fallbacks are no longer silent
+## 2026-12-19 (latest) — Three-zone invariant enforced against sync/restore
+
+User's device still showed five zone chips: "Spice & Sauce Rack" and
+"Counter / Fruit Bowl" had been **resurrected after the v3 migration deleted
+them** — Gist sync merges remote-only zone ids with no local tombstone
+straight through, and backup restore re-added whatever the file held.
+
+- **v4 migration** (`db.js`): on every device, delete zone rows outside
+  fridge/freezer/pantry, repoint items/shopping/catalog to pantry, tombstone
+  the removed ids. Fixes devices that already carried the leftovers.
+- **`sanitizeZoneState()`** (new shared helper): forces a sync/import payload's
+  zones to the three defaults and writes tombstones for dropped ids.
+- **Gist sync** (`gist.js`) sanitizes the merged payload before applying and
+  pushing; **backup import** (`backup.js`) sanitizes the file before writing.
+  Deletions now propagate to other devices — even ones still on an old bundle,
+  since their merge honours tombstones on the next pull.
+- **Verification**: `npm run build` green; pushed to `main`, live bundle
+  confirmed to contain the v4 migration.
+
+## 2026-12-19 — Provider fallbacks are no longer silent
 
 User report: "Recipe & meal assistant" was set to **Local LLM** in
 Settings → Smart routing & fallback, but the Cook page still showed

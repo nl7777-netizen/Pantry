@@ -1,7 +1,7 @@
 // Optional household sync via a private GitHub Gist (free, two devices).
 // Merge strategy: timestamp-based per record (newer `updatedAt` wins),
 // with tombstones so deletions propagate.
-import { db, pruneTombstones } from '../../db/db.js'
+import { db, pruneTombstones, sanitizeZoneState } from '../../db/db.js'
 
 const FILE_NAME = 'pantry-sync.json'
 const API = 'https://api.github.com'
@@ -127,6 +127,10 @@ export async function syncNow(settings, onStep = () => {}) {
       },
     }
   }
+  // The app only has three zones: whatever the gist (or this device) held,
+  // drop leftovers and tombstone them so the deletion propagates to other
+  // devices instead of resurrecting removed zones on every sync.
+  sanitizeZoneState(merged.data)
 
   // Keep the gist payload bounded: only push tombstones inside the local prune
   // window (30 days, matching db.pruneTombstones). Rows deleted longer ago are

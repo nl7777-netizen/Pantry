@@ -1,5 +1,5 @@
 // Manual JSON backup / restore (instant, 100% local, no account needed).
-import { db, pruneTombstones, getSettings, setSettings } from '../../db/db.js'
+import { db, pruneTombstones, getSettings, setSettings, sanitizeZoneState } from '../../db/db.js'
 
 export async function buildExport() {
   const [zones, shelves, catalog, items, shopping, receipts, tombstones] = await Promise.all([
@@ -50,6 +50,9 @@ export async function importBackup(file, { merge = true } = {}) {
   const text = await file.text()
   const state = validate(JSON.parse(text))
   const d = state.data
+  // Old backups can contain zones the app no longer has (custom/Rack/Counter
+  // rows): force the three-zone invariant before anything is written.
+  sanitizeZoneState(d)
 
   await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.receipts, db.tombstones], async () => {
     if (!merge) {

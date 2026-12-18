@@ -59,6 +59,69 @@ db.version(3).upgrade(async (tx) => {
   ])
 })
 
+// v4: v3 only cleaned the device it ran on; a later Gist sync or a backup
+// import could still resurrect old zone rows (remote-only ids had no local
+// tombstone to block them). The three-zone rule is now an invariant enforced
+// on every write path via sanitizeZoneState(); this migration clears any
+// leftovers already sitting on this device and tombstones them.
+db.version(4).upgrade(async (tx) => {
+  const KEEP = new Set(DEFAULT_ZONES.map((z) => z.id))
+  const now = Date.now()
+  await tx.table('zones').bulkPut(DEFAULT_ZONES)
+  const extra = (await tx.table('zones').toArray()).filter((z) => !KEEP.has(z.id))
+  await tx.table('items').toCollection().modify((i) => {
+    if (!KEEP.has(i.zoneId)) {
+      i.zoneId = 'pantry'
+      i.updatedAt = now
+    }
+  })
+  await tx.table('shopping').toCollection().modify((s) => {
+    if (!KEEP.has(s.zoneId)) s.zoneId = 'pantry'
+  })
+  await tx.table('catalog').toCollection().modify((c) => {
+    if (c.zone && !KEEP.has(c.zone)) c.zone = 'pantry'
+  })
+  await tx.table('zones').delete(extra.map((z) => z.id))
+  await tx.table('tombstones').bulkPut(
+    extra.map((z) => ({ id: z.id, coll: 'zones', at: now }))
+  )
+})
+
+/**
+ * Enforce the three-zone invariant on a merged/imported sync payload.
+ * `data` is the raw `{ zones, items, shopping, catalog, tombstones, ... }`
+ * object; it is mutated in place: zone rows outside DEFAULT_ZONES are
+ * dropped (and tombstoned so the deletion propagates), and items/shopping/
+ * catalog rows that pointed at them are repointed to pantry.
+ */
+export function sanitizeZoneState(data) {
+  const KEEP = new Set(DEFAULT_ZONES.map((z) => z.id))
+  const now = Date.now()
+  const zones = Array.isArray(data.zones) ? data.zones : []
+  const removed = zones.filter((z) => !KEEP.has(z.id))
+  data.zones = DEFAULT_ZONES.map((z) => ({ ...z }))
+  if (!removed.length) return removed
+  const ids = new Set(removed.map((z) => z.id))
+  for (const coll of ['items', 'shopping']) {
+    for (const row of data[coll] || []) {
+      if (ids.has(row.zoneId)) {
+        row.zoneId = 'pantry'
+        if (row.updatedAt !== undefined) row.updatedAt = now
+      }
+    }
+  }
+  for (const row of data.catalog || []) {
+    if (ids.has(row.zone)) row.zone = 'pantry'
+  }
+  const tomb = data.tombstones || (data.tombstones = [])
+  for (const id of ids) {
+    if (!tomb.some((x) => x.id === id && x.coll === 'zones')) {
+      tomb.push({ id, coll: 'zones', at: now })
+    }
+  }
+  return removed
+}
+
 const SETTINGS_KEY = 'app'
 
 export const DEFAULT_SETTINGS = {
