@@ -83,7 +83,12 @@ export async function importBackup(file, { merge = true } = {}) {
   })
 
   if (state.settings) {
-    await setSettings(state.settings)
+    // Never adopt sync credentials from a backup file: an old export would
+    // silently re-point this device at a stale gist/token (or disable sync
+    // outright). setSettings() deep-merges, so omitting `sync` keeps the
+    // device's own sync configuration untouched.
+    const { sync: _ignoredSync, ...settingsWithoutSync } = state.settings
+    await setSettings(settingsWithoutSync)
   }
   return state
 }
