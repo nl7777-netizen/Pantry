@@ -3,6 +3,30 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
+## 2026-12-18 (latest) — View toggle restored + Australian localisation
+
+Two requests shipped in one session:
+
+- **Stock view toggle restored** (`f90e524`): the tiles/list toggle removed in
+  `ebf3097` is back — compact list rows (icon, name, zone · due · price,
+  freshness badge, qty stepper) beside the icon grid. Preference persists in
+  settings (`view: 'tiles' | 'list'`) with an in-session override for instant
+  switching; legacy 'grid'/'board' values fall back to tiles.
+- **Australian localisation** (`71aaf0a`, `3510d09`, `a5a056e`):
+  - Demo catalog rewritten: 21 Australian products — Woolworths (8), Coles
+    (4), Aldi (2), Tong Li (5), produce (2) — each carrying a `store` shown
+    in batch-add, item-form quick-pick and catalog rows; store is editable in
+    the catalog editor and preserved by `saveCatalogRecord` upserts.
+  - Australian English: Yoghurt, Biscuit, Prawns, Courgette, Aluminium Foil,
+    Lolly, Jam icon labels; `en-AU` date/number formatting (expiry dates,
+    catalog last-used, sync timestamp).
+  - AI prompts assume an Australian household: meal ideas prefer yoghurt,
+    courgette, capsicum, prawns and metric units; receipt parsing expects
+    Woolworths/Coles/Aldi/Tong Li receipts in AUD; identify prefers
+    Australian brands.
+- `npm run build` green; 4 commits pushed to `main`; live bundle verified
+  (`index-Bob0orZh.js`, contains 'Tong Li' / 'Aluminium Foil').
+
 ## 2026-12-18 (later) — UI simplification for daily use
 
 Wife-feedback pass: the app now has exactly three zones and one home screen.
