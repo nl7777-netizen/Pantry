@@ -38,6 +38,15 @@ Wife-feedback pass: the app now has exactly three zones and one home screen.
   changed to `gemini-flash-lite-latest` (lite tier = highest free quota;
   alias tracks current stable and avoids v1beta NOT_FOUND traps like
   `gemini-3.8-flash-lite`). Live bundle verified.
+- Settings model dropdown bug (`2728f55`): saved Gemini model disappeared
+  from the select after leaving the tab because the option list (3 hardcoded
+  presets + fetched models) reset on remount and the saved value had no
+  matching option. Fix: presets now include `gemini-flash-lite-latest`
+  (recommended), fetched models dedupe against presets, and the current
+  value is always rendered as a "(saved)" option. Plus a one-time,
+  flag-gated migration in `getSettings`: rows still on the exact old default
+  `gemini-2.5-flash` (no custom override) move to the new default once; an
+  explicit later choice is never overridden. Live bundle verified.
 
 ## 2026-12-18
 
