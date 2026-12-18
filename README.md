@@ -4,7 +4,7 @@ A warm, tactile, **offline-first PWA** for tracking what's in your pantry, fridg
 
 - **Stack:** React + Vite + Tailwind CSS · **IndexedDB (Dexie.js)** storage · **hash routing** (refreshes never 404 on GitHub Pages)
 - **PWA:** manifest + icons + service worker → install on iOS/Android home screens, works offline
-- **AI (optional):** LM Studio (local, OpenAI-compatible) **and** Google AI Studio (Gemini free tier) with smart routing + automatic fallback
+- **AI (optional):** Local LLM — Brilliance/Radiance (OpenAI-compatible) **and** Google AI Studio (Gemini free tier) with smart routing + automatic fallback
 - **Free hosting:** GitHub Pages via GitHub Actions — no backend, no paid services
 
 ---
@@ -55,20 +55,38 @@ With the key set, **Snap & Identify** uses `gemini-2.5-flash` with **Google Sear
 
 ---
 
-## 💻 Connect LM Studio (local / LAN / Tailscale)
+## 💻 Connect the local LLM — Brilliance/Radiance (PC + phone on the same Wi-Fi)
 
-LM Studio serves an OpenAI-compatible API, so the app can use your local models for both text and vision.
+The app works with any OpenAI-compatible server. On this PC it's tuned for the **Brilliance (Radiance)** server (`radiance.exe`), which serves the `qwen4-35b-a3b` model — chat, vision and tool use — at `http://127.0.0.1:8000/v1` with CORS enabled.
 
-1. In LM Studio: **Developer tab → Start Server** (default port `1234`). Load a chat model (text) and a vision-capable model (e.g. `llava-phi-3`, `qwen2.5-vl`) for the two selectors.
-2. **Enable CORS** in the Developer tab (LM Studio has a CORS toggle / custom-origin field). Without it, the browser blocks cross-origin calls from your Pages site.
-3. Put the base URL in **Settings → AI → LM Studio → Base URL**:
-   - Same computer as the app: `http://localhost:1234/v1` (works, but a local URL only helps when the app itself runs locally).
-   - **From GitHub Pages (HTTPS) you cannot call a plain `http://` server** — browsers kill *mixed content*. Two free fixes:
-     - **Tailscale (recommended):** join both the computer running LM Studio and your phone to the same Tailscale tailnet, then on that computer run `tailscale serve --bg 1234`. This publishes LM Studio over **HTTPS to tailnet devices** at `https://<machine>.<tailnet>.ts.net` — use `https://<machine>.<tailnet>.ts.net/v1` as the base URL. (A plain `http://100.x.y.z:1234` Tailscale IP will *not* work from an HTTPS site — it's still mixed content.)
-     - **Cloudflare Tunnel:** run `cloudflared tunnel --url http://localhost:1234` and use the generated `https://…` URL as the base URL (ngrok works the same way).
-4. Click **Fetch models**, pick your chat + vision models, **Test connection**, and **Save**.
+### On the PC
 
-Routing (Settings → *Smart routing & fallback*) lets you choose the primary per task; if it's unreachable — say, you're out at the shops and LM Studio is off — the other configured provider takes over automatically.
+1. Start Brilliance/Radiance (its config already binds `127.0.0.1:8000`).
+2. Open the app → **Settings → AI & Connection → Local LLM**. The base URL defaults to `http://127.0.0.1:8000/v1` — press **Fetch models**, pick `qwen4-35b-a3b` for both *Chat model* and *Vision model* (it's multimodal), then **Test connection**.
+
+> The default base URL only works when the app itself runs on the same PC. On the live GitHub Pages site (HTTPS), browsers block plain-`http://` local addresses (mixed content) — use the LAN server below, or an HTTPS tunnel.
+
+### Phone on the same Wi-Fi (LAN server)
+
+Radiance listens on `127.0.0.1` only, so the phone can't reach it directly. The bundled **LAN server** serves the app *and* proxies `/v1` to Brilliance on one origin — no CORS setup, no mixed content, no firewall changes on the LLM port:
+
+1. On the PC, from this folder: `npm run lan` (leave it running). It also starts hidden at logon via the **Pantry LAN Server** shortcut in your Startup folder (`scripts/lan-server-start.vbs`).
+2. On the phone (same Wi-Fi), open `http://<PC's LAN IP>:8080` — e.g. `http://192.168.1.75:8080` (`ipconfig` → IPv4 address).
+3. In the app: **Settings → AI & Connection → Local LLM** → tap *"Use this page's address (/v1)"* (or type `http://<PC's LAN IP>:8080/v1`) → **Fetch models** → select the model.
+
+The LAN server is zero-dependency Node (`scripts/lan-server.mjs`): static files from `dist/` + a `/v1` reverse proxy to `http://127.0.0.1:8000`. Build first with `npm run build` if `dist/` is missing or stale. Health check: `http://localhost:8080/healthz`.
+
+Notes:
+- **Data stays per-device.** The phone and the PC each keep their own IndexedDB; use **Gist sync** (Settings → Sync & Backup) or JSON export/import to share stock between them.
+- **Camera photos work** (file-input capture). The live **barcode scanner** needs a secure context, so on plain-HTTP LAN it falls back to manual barcode entry; it works normally on the HTTPS Pages site and on localhost.
+- To stop autostart: delete the *Pantry LAN Server* shortcut from the Startup folder (`Win+R` → `shell:startup`).
+
+### Away from home (optional)
+
+- **Tailscale:** join both devices to the same tailnet and run `tailscale serve --bg 8000` on the PC — publishes Brilliance over HTTPS to tailnet devices at `https://<machine>.<tailnet>.ts.net`; use `https://<machine>.<tailnet>.ts.net/v1` as the base URL.
+- **Cloudflare Tunnel / ngrok:** `cloudflared tunnel --url http://localhost:8000` and use the generated `https://…` URL.
+
+Routing (Settings → *Smart routing & fallback*) lets you choose the primary per task; if it's unreachable — say, you're out at the shops and the local LLM is off — the other configured provider takes over automatically.
 
 ---
 
@@ -111,7 +129,7 @@ src/
   db/            Dexie schema, settings, seed data
   data/          food icon library (100+ SVG icons) + auto-icon matcher
   services/
-    ai/          LM Studio & Gemini providers, identify pipeline, recipe assistant
+    ai/          Local LLM (Brilliance/Radiance) & Gemini providers, identify pipeline, recipe assistant
     sync/        GitHub Gist sync, JSON export/import
     image.js     client-side compression/thumbnails
     offt.js      Open Food Facts barcode + search

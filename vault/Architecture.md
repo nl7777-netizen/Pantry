@@ -51,10 +51,25 @@ three canonical zones.
   page (last 5, re-add, delete).
 - **AI routing** (`src/services/ai/providers.js`): tasks `identify`,
   `receipt`, `recipes` each route via `settings.ai.routing` (default
-  gemini → LM Studio fallback), configured in Settings → AI.
+  gemini → local LLM fallback), configured in Settings → AI. The local LLM
+  is the user's **Brilliance (Radiance)** server — `qwen4-35b-a3b`,
+  OpenAI-compatible, `http://127.0.0.1:8000/v1` (see
+  [[Local LLM & LAN]]).
 - **Sync/backup**: Gist sync (`src/services/sync/gist.js`, receipts shipped
   without images to keep payloads small) and JSON export/import
   (`src/services/sync/backup.js`).
+
+## LAN server (`scripts/lan-server.mjs`, `npm run lan`)
+
+Zero-dependency Node server for phone-on-same-Wi-Fi use: serves `dist/`
+(SPA fallback) on `0.0.0.0:8080` and reverse-proxies `/v1/*` to
+`http://127.0.0.1:8000` on the same origin — one URL fixes CORS *and* the
+HTTPS mixed-content block. `/healthz` reports upstream; a dead Radiance
+yields a 502 with a clear message. Starts hidden at logon via
+`scripts/lan-server-start.vbs` + a Startup-folder shortcut (no admin
+needed); the pre-existing firewall rule for `pi-node\current\node.exe`
+(TCP any port, Private+Public) already covers 8080. Details:
+[[Local LLM & LAN]].
 
 ## Conventions
 

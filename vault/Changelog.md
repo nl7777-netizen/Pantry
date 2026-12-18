@@ -3,7 +3,37 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-18 (latest) — Add-item quick-pick: ranked fuzzy matching + keyboard selection (4f89d15, 75447d1)
+## 2026-12-18 (latest) — Brilliance/Radiance local LLM + LAN server for phone use
+
+The app's local-LLM provider was rebranded from LM Studio to the user's
+**Brilliance (Radiance)** server, and a zero-dependency **LAN server** now
+lets the phone use the PC's LLM over Wi-Fi. See [[Local LLM & LAN]].
+
+- **Defaults + migration** (`src/db/db.js`): local-LLM base URL defaults to
+  `http://127.0.0.1:8000/v1`; a one-time migration moves rows still on the
+  old `localhost:1234` LM Studio default to the new endpoint (explicit later
+  choices are never overridden).
+- **Rebrand** (`providers.js`, `identify.js`, `SettingsPage.jsx`,
+  `AssistantPage.jsx`, `ReceiptFlow.jsx`): all "LM Studio" labels → "Local
+  LLM (Brilliance / Radiance)"; better error when a reasoning model returns
+  only `reasoning_content` and no `content`.
+- **Settings UX**: "Use this page's address (/v1)" button when the app is
+  served from a LAN origin, so the phone can point itself at the proxy.
+- **LAN server** (`scripts/lan-server.mjs`, `npm run lan`): static `dist/`
+  + SPA fallback on `0.0.0.0:8080`, `/v1/*` reverse-proxied to
+  `http://127.0.0.1:8000` (same origin → no CORS, no mixed content),
+  `/healthz`, clear 502 when Radiance is down. Starts hidden at logon via
+  `scripts/lan-server-start.vbs` + a Startup-folder shortcut (created; no
+  admin needed). The existing firewall rule for
+  `pi-node\current\node.exe` (TCP any port, Private+Public) already covers
+  port 8080 — verified, no new rule required.
+- **Verification**: `npm run build` green; `verify-interactions.mjs`
+  **19/19 PASS**; `verify-dom.mjs` clean on the LAN-served app
+  (`http://localhost:8080/`, no console errors/exceptions); proxy tested
+  end-to-end (`/v1/models` lists `qwen4-35b-a3b`; a chat completion
+  returned through the proxy).
+
+## 2026-12-18 — Add-item quick-pick: ranked fuzzy matching + keyboard selection (4f89d15, 75447d1)
 
 The add-item form's quick-pick only matched substrings, so a typo found
 nothing. New `src/utils/quickPick.js` ranks every catalog product by match

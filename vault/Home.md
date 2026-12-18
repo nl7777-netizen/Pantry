@@ -9,4 +9,5 @@ Obsidian if you want the wiki-links rendered.
 - [[Deploy & Live Pushes]] — how the site goes live + the standing push rule (read first)
 - [[Architecture]] — stack, data model, sync, AI routing
 - [[Verification]] — build & test commands
+- [[Local LLM & LAN]] — Brilliance/Radiance server, LAN proxy server, phone setup
 - [[Changelog]] — dated log of session work (append at the end of significant sessions)
