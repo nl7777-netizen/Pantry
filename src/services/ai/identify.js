@@ -13,6 +13,7 @@ const ZONES = 'fridge, freezer, pantry'
 const ZONE_IDS = new Set(['fridge', 'freezer', 'pantry'])
 
 const VISION_PROMPT = `You are a grocery product identification engine. Identify the EXACT product shown in this photo${' (use Google Search to verify the real-world product when available)'}.
+Prefer Australian products and brands when the product is sold in Australia (e.g. Woolworths, Coles, Aldi and Tong Li house brands). Use Australian English spellings.
 Extract: exact brand, full product name, pack size / net weight, category, typical storage zone, and typical shelf life in days (unopened and after opening).
 If you find the product online, include its URL.
 Respond with ONLY a valid JSON object, no markdown:

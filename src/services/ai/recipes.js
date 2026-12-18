@@ -2,10 +2,11 @@
 import { callText, parseJsonLoose, friendlyError } from './providers.js'
 import { freshness } from '../../utils/freshness.js'
 
-const PROMPT = (stock, prefs, request, maxTime) => `You are a practical home-cooking assistant. Suggest 3 meal ideas using this household stock (JSON):
+const PROMPT = (stock, prefs, request, maxTime) => `You are a practical home-cooking assistant for an Australian household. Suggest 3 meal ideas using this household stock (JSON):
 ${JSON.stringify(stock, null, 1)}
 
 Prioritize ingredients that are EXPIRING SOON or already flagged urgent.
+Use Australian English spellings (yoghurt, prawns, capsicum, courgette) and metric units (g, kg, mL, L, °C). Favour ingredients common in Australian kitchens and products from Woolworths, Coles, Aldi or Tong Li.
 Dietary preferences: ${prefs || 'none'}
 Max cooking time: ${maxTime ? `under ${maxTime} minutes` : 'no limit'}
 Special request: ${request || 'none'}
@@ -34,10 +35,10 @@ export function stockSummary(items) {
 export function localIdeas(items) {
   const have = (kw) => items.find((i) => i.qty > 0 && i.name.toLowerCase().includes(kw))
   const ideas = []
-  const protein = have('chicken') || have('beef') || have('pork') || have('fish') || have('salmon') || have('shrimp') || have('egg')
-  const veg = have('spinach') || have('tomato') || have('onion') || have('carrot') || have('pea') || have('cabbage') || have('lettuce') || have('pepper') || have('zucchini') || have('broccoli') || have('mushroom')
+  const protein = have('chicken') || have('beef') || have('pork') || have('fish') || have('salmon') || have('shrimp') || have('prawn') || have('egg')
+  const veg = have('spinach') || have('tomato') || have('onion') || have('carrot') || have('pea') || have('cabbage') || have('lettuce') || have('pepper') || have('capsicum') || have('zucchini') || have('courgette') || have('broccoli') || have('mushroom')
   const carb = have('rice') || have('spaghetti') || have('pasta') || have('noodle') || have('bread') || have('potato') || have('lentil') || have('bean')
-  const dairy = have('cheese') || have('yogurt') || have('butter') || have('milk')
+  const dairy = have('cheese') || have('yogurt') || have('yoghurt') || have('butter') || have('milk')
   const oil = have('olive oil') || have('oil')
   const garlic = have('garlic')
 

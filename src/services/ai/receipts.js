@@ -3,6 +3,8 @@ import { callVision, parseJsonLoose } from './providers.js'
 
 const RECEIPT_PROMPT = `You are a grocery receipt parser. Extract every PRODUCT line from this receipt photo.
 Rules:
+- The receipt is most likely from an Australian supermarket (Woolworths, Coles, Aldi or Tong Li); prices are in AUD.
+- Keep product names as printed, in Australian English.
 - Include only purchased products (name, quantity, unit, unit price). Ignore totals, tax, discounts, payment method, tips, store name/header, dates, and barcodes.
 - Quantity: numeric. Unit: one of pcs, pack, bottle, jar, can, bag, g, kg, mL, L.
 - Price: the unit price in the receipt's currency (number, no symbol). 0 if not visible.
