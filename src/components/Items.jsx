@@ -120,7 +120,7 @@ export function ItemCard({ item, zones = {}, onEdit, onDelete }) {
           <Thumb item={live} size={48} />
         </button>
         <div className="min-w-0 flex-1">
-          <button onClick={() => onEdit?.(live)} className="text-left">
+          <button onClick={() => onEdit?.(live)} className="text-left block w-full min-w-0">
             <p className="font-bold text-sm leading-tight truncate">{live.name}</p>
           </button>
           <p className="text-[11px] text-ink/45 truncate">
