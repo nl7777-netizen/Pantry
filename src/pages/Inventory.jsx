@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Search, Camera, LayoutGrid, List, Zap, Clock, Receipt, ArrowUpDown } from 'lucide-react'
 import { db } from '../db/db.js'
@@ -211,10 +211,13 @@ function BatchMode({ zones, onDone, onClose }) {
   const toast = useToast()
   const catalog = useLiveQuery(() => db.catalog.orderBy('lastUsed').reverse().limit(40).toArray(), []) || []
   const [added, setAdded] = useState({})
+  // Synchronous mirror of `added`: reading state inside restock() races with
+  // the awaits below, so two rapid taps on the same item both saw 0 and the
+  // badge/total undercounted. The ref is updated right after each write.
+  const addedRef = useRef({})
   const zoneMap = Object.fromEntries(zones.map((z) => [z.id, z]))
 
   const restock = async (c) => {
-    const n = added[c.id] || 0
     await db.items.add({
       id: uid(),
       catalogId: c.id,
@@ -235,8 +238,10 @@ function BatchMode({ zones, onDone, onClose }) {
       updatedAt: Date.now(),
     })
     await db.catalog.update(c.id, { lastUsed: Date.now() })
-    setAdded((a) => ({ ...a, [c.id]: n + 1 }))
-    toast(`${c.name} → ${zoneMap[c.zone]?.name || 'Pantry'}${n ? ` (×${n + 1})` : ''}`)
+    const n = (addedRef.current[c.id] || 0) + 1
+    addedRef.current = { ...addedRef.current, [c.id]: n }
+    setAdded(addedRef.current)
+    toast(`${c.name} → ${zoneMap[c.zone]?.name || 'Pantry'}${n > 1 ? ` (×${n})` : ''}`)
   }
 
   const total = Object.values(added).reduce((a, b) => a + b, 0)
