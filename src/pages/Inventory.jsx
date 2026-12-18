@@ -1,15 +1,21 @@
 import React, { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Search, Camera, Zap, Clock, Receipt, ArrowUpDown } from 'lucide-react'
+import { Plus, Search, Camera, LayoutGrid, List, Zap, Clock, Receipt, ArrowUpDown } from 'lucide-react'
 import { db } from '../db/db.js'
-import { getSettings, uid } from '../db/db.js'
+import { getSettings, setSettings, uid } from '../db/db.js'
 import { todayStr, freshness } from '../utils/freshness.js'
 import { FoodIcon } from '../data/icons.jsx'
-import { ItemCard } from '../components/Items.jsx'
+import { ItemCard, ItemRow } from '../components/Items.jsx'
 import ItemForm from '../components/ItemForm.jsx'
 import SnapFlow from '../components/SnapFlow.jsx'
 import ReceiptFlow from '../components/ReceiptFlow.jsx'
 import { useToast } from '../components/Toast.jsx'
+
+/** Stock display modes — tiles (icon grid) or a compact list. */
+const VIEWS = [
+  { id: 'tiles', icon: LayoutGrid, label: 'Tiles' },
+  { id: 'list', icon: List, label: 'List' },
+]
 
 export default function Inventory() {
   const items = useLiveQuery(() => db.items.toArray(), []) || []
@@ -19,11 +25,25 @@ export default function Inventory() {
   const [status, setStatus] = useState('all')
   const [sort, setSort] = useState('recent')
   const [q, setQ] = useState('')
+  // View preference lives in settings; an in-session override keeps the toggle
+  // instant even before the settings query resolves.
+  const [viewOverride, setViewOverride] = useState(null)
   const [editItem, setEditItem] = useState(null)
   const [showAdd, setShowAdd] = useState(false)
   const [showSnap, setShowSnap] = useState(false)
   const [showBatch, setShowBatch] = useState(false)
   const [showReceipt, setShowReceipt] = useState(false)
+
+  // Legacy 'grid'/'board' values (removed in ebf3097) fall back to tiles.
+  const view = viewOverride || (settings?.view === 'list' ? 'list' : 'tiles')
+  const changeView = async (v) => {
+    setViewOverride(v)
+    try {
+      await setSettings({ view: v })
+    } catch {
+      /* preference is best-effort */
+    }
+  }
 
   const zoneMap = useMemo(() => Object.fromEntries(zones.map((z) => [z.id, z])), [zones])
 
@@ -137,12 +157,35 @@ export default function Inventory() {
         </label>
       </div>
 
-      {/* Content */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
-        {filtered.map((i) => (
-          <ItemCard key={i.id} item={i} zones={zoneMap} onEdit={setEditItem} onDelete={onSaved} />
+      {/* View toggle — tiles or list */}
+      <div className="flex items-center gap-1 bg-white rounded-xl p-1 w-fit shadow-sm">
+        {VIEWS.map(({ id, icon: Icon, label }) => (
+          <button
+            key={id}
+            onClick={() => changeView(id)}
+            aria-pressed={view === id}
+            title={`${label} view`}
+            className={`btn px-3 py-1.5 text-xs ${view === id ? 'bg-terra-500 text-white' : 'text-ink/50'}`}
+          >
+            <Icon size={14} /> {label}
+          </button>
         ))}
       </div>
+
+      {/* Content */}
+      {view === 'tiles' ? (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+          {filtered.map((i) => (
+            <ItemCard key={i.id} item={i} zones={zoneMap} onEdit={setEditItem} onDelete={onSaved} />
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {filtered.map((i) => (
+            <ItemRow key={i.id} item={i} zones={zoneMap} onEdit={setEditItem} onDelete={onSaved} />
+          ))}
+        </div>
+      )}
       {!filtered.length && (
         <div className="card p-10 text-center">
           <p className="font-bold mb-1">Nothing here yet</p>

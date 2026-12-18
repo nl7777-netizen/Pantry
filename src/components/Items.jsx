@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { FoodIcon } from '../data/icons.jsx'
-import { freshness, FRESHNESS_STYLE } from '../utils/freshness.js'
+import { freshness, FRESHNESS_STYLE, fmtDate } from '../utils/freshness.js'
 import { fmtQty } from '../utils/units.js'
 import { changeQty, deleteItem } from '../services/inventory.js'
 import { blobUrl } from '../services/image.js'
@@ -141,6 +141,42 @@ export function ItemCard({ item, zones = {}, onEdit, onDelete }) {
       <div className="flex items-center justify-between">
         <QtyControls item={live} onUpdated={setLive} />
       </div>
+    </div>
+  )
+}
+
+/** Compact list row — the "list" alternative to the ItemCard grid tile. */
+export function ItemRow({ item, zones = {}, onEdit, onDelete }) {
+  const [live, setLive] = useLiveItem(item)
+  const toast = useToast()
+  const zone = zones[live.zoneId]
+
+  const remove = async () => {
+    if (!window.confirm(`Delete "${live.name}" from inventory?`)) return
+    await deleteItem(live)
+    toast(`${live.name} deleted`)
+    onDelete?.(live)
+  }
+
+  return (
+    <div className="card px-3 py-2 flex items-center gap-2.5 animate-fadeup">
+      <button onClick={() => onEdit?.(live)} className="shrink-0">
+        <Thumb item={live} size={38} />
+      </button>
+      <div className="min-w-0 flex-1">
+        <button onClick={() => onEdit?.(live)} className="text-left w-full">
+          <p className="font-semibold text-sm truncate">{live.name}</p>
+          <p className="text-[11px] text-ink/45 truncate">
+            {zone?.name || '—'} · {live.expiryDate ? `due ${fmtDate(live.expiryDate)}` : 'no date'}
+            {live.price != null && live.price > 0 && <span className="text-ink/60 font-semibold"> · ${live.price}</span>}
+          </p>
+        </button>
+      </div>
+      <FreshnessBadge item={live} compact />
+      <QtyControls item={live} onUpdated={setLive} />
+      <button onClick={remove} className="text-ink/25 hover:text-red-500 shrink-0" aria-label="Delete item">
+        <Trash2 size={15} />
+      </button>
     </div>
   )
 }

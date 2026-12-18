@@ -63,6 +63,7 @@ const SETTINGS_KEY = 'app'
 
 export const DEFAULT_SETTINGS = {
   units: 'metric', // 'metric' | 'imperial'
+  view: 'tiles', // 'tiles' | 'list' — Stock page display mode
   seeded: false,
   ai: {
     lm: { baseUrl: 'http://localhost:1234/v1', key: '', chatModel: '', visionModel: '' },
