@@ -5,15 +5,39 @@ Dexie (IndexedDB) — fully offline-first; demo data seeds on first run.
 
 ## Data model (`src/db/db.js`)
 
-- DB `PantryDB`, schema version 2.
+- DB `PantryDB`, schema version 3.
 - `items` — stock items (qty stored in metric, 2-dp rounding via `roundQty`).
 - `catalog` — known products (barcode index, name/brand, shelf life, icon).
-- `zones` / `shelves` — storage layout (Fridge, Freezer, Pantry, Rack, Counter).
+- `zones` — fixed storage layout: **Fridge, Freezer, Pantry** (v3 removed
+  Rack/Counter and all custom zones; the Zones manager UI is gone).
+- `shelves` — empty legacy store (v3 migration clears it and tombstones it;
+  kept in the schema so old backups/syncs still load).
 - `shopping` — shopping list entries.
 - `receipts` (v2) — receipt history `{id, store, date, total, lines[], image, createdAt}`.
 - `tombstones` — soft-delete records per collection; Gist sync uses them so
   deleted zones/shelves/receipts can't be resurrected by a merge.
 - `settings` — deep-merged via `setSettings()` (never a raw `put`).
+
+### v3 migration (2026-12-18)
+
+On upgrade: every item/catalog/shopping entry moves to `pantry`, shelves are
+cleared (item `shelfId` nulled + tombstoned), non-canonical zones are deleted
+and tombstoned, and `settings.view` is dropped. Fresh installs simply seed the
+three canonical zones.
+
+## Navigation
+
+- **Stock is the home screen** (`/#` renders `Inventory`; `/#/inventory` kept
+  as an alias). Single icon grid — the list/board views and the view toggle
+  were removed in the 2026-12-18 simplification.
+- Bottom nav: **Stock / Shopping / Cook** (3 tabs). Settings lives behind a
+  gear icon in the header (desktop + mobile).
+- Routes: `/` (Stock), `/shopping`, `/cook`, `/settings`, `/inventory`
+  (alias), `/catalog` (orphaned, kept for old links).
+- Stock page extras: one-tap "N items expiring soon or expired" banner,
+  zone chips (All/Fridge/Freezer/Pantry), status chips (All/Expiring/Low/Out),
+  sort select. Settings tabs: AI & Connection, Sync & Backup, Preferences,
+  Data (the Zones tab is gone).
 
 ## Key flows
 

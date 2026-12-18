@@ -7,7 +7,7 @@ the demo seed runs). Chrome:
 | Script | CDP port | What it does |
 |---|---|---|
 | `scripts/verify-dom.mjs <urls…>` | 9222 | Renders routes, reports console errors/exceptions |
-| `scripts/verify-interactions.mjs` | 9223 | 15 interaction tests: receipt flow, shelf delete, nested-modal Escape, barcode-only identify, status filters, imperial display |
+| `scripts/verify-interactions.mjs` | 9223 | 17 interaction tests: receipt flow, 3-zone assertions, nested-modal Escape, barcode-only identify, status/zone filters, imperial display |
 | `scripts/shot.mjs <url> <out.png> [w] [h]` | 9226 | Screenshot of a route |
 | `scripts/shot-features.mjs` | 9227 | Staged feature screenshots into `docs-shots/` |
 

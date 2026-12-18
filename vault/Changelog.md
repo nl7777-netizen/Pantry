@@ -3,6 +3,26 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
+## 2026-12-18 (later) — UI simplification for daily use
+
+Wife-feedback pass: the app now has exactly three zones and one home screen.
+
+- **Zones fixed to Fridge / Freezer / Pantry.** DB schema v3 migrates old
+  data (items/catalog/shopping → pantry, shelves cleared + tombstoned,
+  Rack/Counter/custom zones deleted). Settings → Zones tab and the shelf
+  manager removed; "Default view" preference removed.
+- **Stock is home** (`/#` → Inventory grid; Dashboard page deleted). Bottom
+  nav is Stock / Shopping / Cook; Settings behind a header gear. `/inventory`
+  kept as alias, `/catalog` orphaned but routable.
+- Stock page simplified: icon grid only (list/board views + toggle removed),
+  zone chips All/Fridge/Freezer/Pantry, status chips All/Expiring/Low/Out,
+  new one-tap "N items expiring soon or expired" banner.
+- Fixes: long item names no longer overlap the delete icon (truncate on the
+  edit-button wrapper); item form no longer offers shelves.
+- Tests updated (`verify-interactions.mjs` 17/17 pass, `shot-features.mjs`
+  shots regenerated); `npm run build` green; pushed to `main`, live bundle
+  verified.
+
 ## 2026-12-18
 
 - Full app audit: fixed 10 bugs — shelf-delete Dexie crash + zone/shelf
