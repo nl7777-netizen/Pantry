@@ -291,7 +291,7 @@ const P = {
     ],
   },
   {
-    id: 'pea', label: 'Peas', kw: ['pea', 'peas'], cat: 'produce',
+    id: 'pea', label: 'Peas', kw: ['pea', 'peas', 'snap peas'], cat: 'produce',
     s: [
       { d: 'M5 16c-1-4 1-8 5-10 3.5-1.7 7.5-1 9.5 1.5C19 11 16 14 12 15.5 9 16.7 6.5 17 5 16z', f: P.leaf },
       { c: [9, 11, 1.6], f: P.greenD },
@@ -380,7 +380,7 @@ const P = {
 
   // ─────────────────────────── DAIRY ───────────────────────────
   {
-    id: 'milk', label: 'Milk', kw: ['milk'], cat: 'dairy',
+    id: 'milk', label: 'Milk', kw: ['milk', 'full cream milk'], cat: 'dairy',
     s: [
       { d: 'M9 4h6l2 3H7l2-3z', f: '#dce8f2' },
       { r: [7, 7, 10, 13, 1], f: P.milk },
@@ -922,7 +922,7 @@ const P = {
 
   // ─────────────────────────── SPICES & HERBS ───────────────────────────
   {
-    id: 'pepper', label: 'Black Pepper', kw: ['pepper', 'black pepper'], cat: 'spices',
+    id: 'pepper', label: 'Black Pepper', kw: ['pepper', 'black pepper', 'peppercorn', 'peppercorns'], cat: 'spices',
     s: [
       { r: [6, 8, 12, 12, 2.5], f: P.dark },
       { r: [6.5, 5, 11, 3, 1], f: P.brownD },
@@ -932,7 +932,7 @@ const P = {
     ],
   },
   {
-    id: 'chili', label: 'Chili / Chilli', kw: ['chili', 'chilli', 'jalapeno', 'chile', 'chili flakes'], cat: 'spices',
+    id: 'chili', label: 'Chili / Chilli', kw: ['chili', 'chilli', 'jalapeno', 'chile', 'chili flakes', 'chilli flakes'], cat: 'spices',
     s: [
       { d: 'M6 5c2-.8 4 0 4.5 2 .3 1.3-.4 2.4-1.5 3 2 1.5 3.2 3.8 3.2 6.2 0 2.3-1.2 4.2-3 5-1.2-1.2-1.8-3-1.5-5C8 14.5 9 12.5 10 11 8 10.5 5.5 8 6 5z', f: P.red },
       { d: 'M10 7c.5-1.5 1.5-2.5 3-3', s: P.greenD, w: 1.6 },

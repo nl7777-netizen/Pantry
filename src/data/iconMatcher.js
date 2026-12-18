@@ -2,10 +2,23 @@ import { ICONS, iconById } from './icons.jsx'
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
 
-// Build a keyword → icon index once.
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// Build a keyword → icon index once. Keywords must match as WHOLE words
+// (with an optional s/es plural), never as substrings inside longer words:
+// a raw `includes` let "kale" match the keyword "ale" (beer icon) and
+// "hamburger buns" match "ham".
 const kwIndex = []
 for (const ic of ICONS) {
-  for (const k of ic.kw) kwIndex.push([norm(k), ic.id])
+  for (const k of ic.kw) {
+    const n = norm(k)
+    // Plural handling: consonant+y keywords ("berry") also match their -ies
+    // form ("berries"); everything else takes an optional s/es suffix.
+    const endsConstY = n.length > 1 && /[^aeiou]y$/.test(n)
+    const literal = endsConstY ? n.slice(0, -1) : n
+    const suffix = endsConstY ? '(?:y|ies)' : '(?:es|s)?'
+    kwIndex.push([new RegExp(`\\b${esc(literal)}${suffix}\\b`), n.length, ic.id])
+  }
 }
 
 /**
@@ -19,12 +32,11 @@ export function matchIcon(name, category) {
   if (!text) return null
   let best = null
   let bestScore = 0
-  for (const [kw, id] of kwIndex) {
-    if (!text.includes(kw)) continue
+  for (const [re, kwLen, id] of kwIndex) {
+    if (!re.test(text)) continue
     const ic = iconById[id]
-    let score = kw.length
-    // word-boundary-ish bonus: whole keyword as a word
-    if (new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text)) score += 4
+    // Matches are always whole words now, so specificity is keyword length.
+    let score = kwLen
     // category alignment bonus
     if (category && ic.cat === category) score += 6
     if (score > bestScore) {
