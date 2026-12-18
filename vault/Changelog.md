@@ -3,7 +3,32 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Categories simplified to storage zones only
+## 2026-12-19 (latest) — Provider fallbacks are no longer silent
+
+User report: "Recipe & meal assistant" was set to **Local LLM** in
+Settings → Smart routing & fallback, but the Cook page still showed
+"3 ideas · Gemini AI". Root cause: when the local provider failed — a phone
+can't reach `127.0.0.1`, an HTTPS page (GitHub Pages) blocks `http://`
+servers (mixed content), or no model is selected in that browser —
+`callText`/`callVision` fell back to the other provider without telling the
+user anything.
+
+- `providers.js`: `callText`/`callVision` now track failed providers and
+  return `fellBackFrom` + `fellBackError` alongside a successful answer.
+  New exports `providerName(id)` and `fallbackHint(err)` turn the classic
+  failures (base URL unreachable from this device, mixed content, missing
+  model) into actionable advice.
+- `recipes.js` / `receipts.js` / `identify.js`: pass the fallback fields
+  through to their callers.
+- **Toasts** on Cook, receipt scan, and Snap & Identify now say e.g.
+  "Local LLM failed — Gemini answered instead. <hint>".
+- **Settings** (Local LLM section) gained two proactive warnings: a
+  non-localhost page origin still pointing at a `127.0.0.1` base URL, and
+  routing set to Local LLM while a model is still unselected.
+- **Verification**: `npm run build` green; 19/19 interaction tests; DOM
+  verification clean (no console errors or exceptions).
+
+## 2026-12-19 — Categories simplified to storage zones only
 
 Per the user's request, the food-type category taxonomy (produce, dairy,
 eggs, meat, seafood, staples, sauces, spices, noodles, snacks, baking,
