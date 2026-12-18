@@ -3,7 +3,27 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Three-zone invariant enforced against sync/restore
+## 2026-12-19 (latest) — Clear pantry & shopping list (with warning)
+
+New destructive action in Settings → Data: **"Clear pantry & shopping list"**
+wipes every stock item and every shopping-list entry in one transaction.
+Pressing the button always shows a warning modal first — it states the exact
+counts ("All N stock items and M shopping-list entries…"), notes that catalog,
+zones, receipts and settings are kept, suggests a JSON backup, and requires an
+explicit "Yes, clear N entries" click. Cancel / backdrop / Escape dismiss safely.
+
+- `clearPantryAndShopping()` in `src/services/inventory.js`: clears
+  `items` + `shopping` in one Dexie transaction and tombstones every removed
+  row, so Gist sync propagates the clear instead of resurrecting rows on
+  other devices (same pattern as `clearDemoData`).
+- Data tab shows live counts and disables the button when both collections
+  are empty; toast reports what was removed.
+- 5 new CDP interaction tests (warning shown, Cancel keeps data, confirm
+  empties both stores, catalog kept + tombstones written, button disables).
+  Suite now 24 tests, all green. Shipped live as `index-DWf9r4nQ.js`
+  (commit 8cd20cc).
+
+## 2026-12-19 — Three-zone invariant enforced against sync/restore
 
 User's device still showed five zone chips: "Spice & Sauce Rack" and
 "Counter / Fruit Bowl" had been **resurrected after the v3 migration deleted

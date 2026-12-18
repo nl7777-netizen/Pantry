@@ -37,7 +37,10 @@ three canonical zones.
 - Stock page extras: one-tap "N items expiring soon or expired" banner,
   zone chips (All/Fridge/Freezer/Pantry), status chips (All/Expiring/Low/Out),
   sort select. Settings tabs: AI & Connection, Sync & Backup, Preferences,
-  Data (the Zones tab is gone).
+  Data (the Zones tab is gone). The Data tab hosts the destructive ops:
+  clear demo data, **Clear pantry & shopping list** (tombstoned items +
+  shopping clear via `clearPantryAndShopping()`, warning modal with exact
+  counts before it runs), and full local wipe.
 
 ## Key flows
 
