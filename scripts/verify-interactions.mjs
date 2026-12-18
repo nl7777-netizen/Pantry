@@ -1,5 +1,6 @@
 // Targeted interaction tests via CDP: receipt manual flow, 3-zone UI,
-// nested-modal Escape, barcode-only identify, inventory filters.
+// nested-modal Escape, barcode-only identify, inventory filters,
+// quick-pick ranking + keyboard selection.
 // Usage: node scripts/verify-interactions.mjs   (expects vite preview on :4173)
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const PORT = process.env.CDP_PORT || '9223'
@@ -252,6 +253,38 @@ await nav('/settings')
 await clickText('Preferences')
 await sleep(400)
 await clickText('Metric (g, kg, mL, L)')
+
+// ═══ TEST 7: quick-pick ranks close spellings + Enter picks the top match ═══
+await nav('/inventory')
+await clickText('Add')
+await sleep(600)
+const setQuickPick = (v) => safeEv(`(() => {
+  const el = [...document.querySelectorAll('input')].find((i) => i.placeholder.includes('Quick-pick'))
+  if (!el) return false
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set
+  setter.call(el, ${JSON.stringify(v)})
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  return true
+})()`)
+await setQuickPick('milnk')
+await sleep(600)
+text = await bodyText()
+pass('quick-pick: close spelling "milnk" finds Milk', text.includes('Full Cream Milk') || text.includes('Oat Milk'),
+  text.includes('Milk') ? 'typo tolerated' : 'no Milk row')
+const enterPick = await safeEv(`(() => {
+  const el = [...document.querySelectorAll('input')].find((i) => i.placeholder.includes('Quick-pick'))
+  if (!el) return false
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  return true
+})()`)
+await sleep(400)
+const nameVal = await safeEv(`(() => {
+  const el = [...document.querySelectorAll('input')].find((i) => i.placeholder.includes('Chicken breast'))
+  return el ? el.value : null
+})()`)
+pass('quick-pick: Enter picks the highlighted match', enterPick && /Milk/.test(nameVal || ''), `name="${nameVal}"`)
+await pressEscape()
+await sleep(400)
 
 console.log('\n===== EXCEPTIONS =====')
 console.log(exceptions.slice(0, 10).join('\n') || '(none)')
