@@ -128,6 +128,13 @@ export async function syncNow(settings, onStep = () => {}) {
     }
   }
 
+  // Keep the gist payload bounded: only push tombstones inside the local prune
+  // window (30 days, matching db.pruneTombstones). Rows deleted longer ago are
+  // already absent from the pushed state, so their tombstones only add weight —
+  // previously the unpruned union grew the gist on every sync forever.
+  const tombCutoff = Date.now() - 30 * 86400000
+  merged.data.tombstones = merged.data.tombstones.filter((t) => (t.at || 0) > tombCutoff)
+
   onStep('push')
   if (!gistId) {
     const created = await gh(
