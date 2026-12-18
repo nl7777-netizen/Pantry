@@ -67,7 +67,7 @@ export default function ShoppingList() {
   }
 
   const toggle = async (s) => {
-    await db.shopping.update(s.id, { checked: !s.checked })
+    await db.shopping.update(s.id, { checked: !s.checked, updatedAt: Date.now() })
   }
 
   const remove = async (s) => {

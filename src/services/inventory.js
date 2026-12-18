@@ -15,7 +15,10 @@ export async function ensureShoppingEntry({ catalogId, name, qty = 1, unit = 'pc
     if (existing) {
       // A checked (bought) entry for the same product: re-arm it instead of duplicating.
       if (existing.checked) {
-        await db.shopping.update(existing.id, { checked: false })
+        // Stamp updatedAt so the gist merge tie-break (updatedAt || createdAt)
+        // keeps this re-arm instead of an older checked-state row from another
+        // device — without it, checking items off flip-flops across devices.
+        await db.shopping.update(existing.id, { checked: false, updatedAt: Date.now() })
         return { ...existing, checked: false }
       }
       return existing
