@@ -334,7 +334,10 @@ function SyncHubForm({ s }) {
       await setSettings({ sync })
       const res = await syncNow(merged, (st) => setStep(st))
       setSync((x) => ({ ...x, gistId: res.gistId, lastSyncAt: res.at }))
-      await setSettings({ sync: { ...sync, gistId: res.gistId, lastSyncAt: res.at } })
+      // Re-read persisted settings: the `sync` closure can be stale if the
+      // user saved token/gist edits while the sync was running.
+      const persisted = await getSettings()
+      await setSettings({ sync: { ...persisted.sync, gistId: res.gistId, lastSyncAt: res.at } })
       toast(`Synced ✓ — ${res.counts.items.length} items, ${res.counts.catalog.length} products`)
     } catch (e) {
       toast(`Sync failed: ${friendlyError(e)}`)
@@ -352,7 +355,8 @@ function SyncHubForm({ s }) {
     } catch (e) {
       toast(`Import failed: ${e.message}`)
     } finally {
-      fileRef.current.value = ''
+      // Guard: the component may have unmounted (navigated away) mid-import.
+      if (fileRef.current) fileRef.current.value = ''
     }
   }
 
