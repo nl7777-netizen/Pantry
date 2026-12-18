@@ -1,29 +1,20 @@
 import React, { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Search, Camera, LayoutGrid, List, Columns3, Zap, FolderOpen, Receipt, ArrowUpDown } from 'lucide-react'
+import { Plus, Search, Camera, Zap, Clock, Receipt, ArrowUpDown } from 'lucide-react'
 import { db } from '../db/db.js'
-import { getSettings, setSettings, uid } from '../db/db.js'
+import { getSettings, uid } from '../db/db.js'
 import { todayStr, freshness } from '../utils/freshness.js'
 import { FoodIcon } from '../data/icons.jsx'
-import { ItemCard, ItemRow } from '../components/Items.jsx'
+import { ItemCard } from '../components/Items.jsx'
 import ItemForm from '../components/ItemForm.jsx'
 import SnapFlow from '../components/SnapFlow.jsx'
 import ReceiptFlow from '../components/ReceiptFlow.jsx'
 import { useToast } from '../components/Toast.jsx'
 
-const VIEWS = [
-  { id: 'grid', icon: LayoutGrid, label: 'Grid' },
-  { id: 'list', icon: List, label: 'List' },
-  { id: 'board', icon: Columns3, label: 'Board' },
-]
-
 export default function Inventory() {
-  const toast = useToast()
   const items = useLiveQuery(() => db.items.toArray(), []) || []
   const zones = useLiveQuery(() => db.zones.orderBy('order').toArray(), []) || []
-  const shelves = useLiveQuery(() => db.shelves.toArray(), []) || []
   const settings = useLiveQuery(() => getSettings(), [])
-  const [view, setView] = useState(settings?.view || 'grid')
   const [zoneId, setZoneId] = useState('all')
   const [status, setStatus] = useState('all')
   const [sort, setSort] = useState('recent')
@@ -36,10 +27,14 @@ export default function Inventory() {
 
   const zoneMap = useMemo(() => Object.fromEntries(zones.map((z) => [z.id, z])), [zones])
 
+  const expiring = useMemo(
+    () => items.filter((i) => i.qty > 0 && ['soon', 'expired'].includes(freshness(i).state)),
+    [items]
+  )
+
   const matchesStatus = (i) => {
     const low = Number(i.lowStock) > 0 ? Number(i.lowStock) : 1
     switch (status) {
-      case 'stock': return i.qty > 0
       case 'low': return i.qty > 0 && i.qty < low
       case 'out': return i.qty === 0
       case 'soon': return i.qty > 0 && ['soon', 'expired'].includes(freshness(i).state)
@@ -66,11 +61,6 @@ export default function Inventory() {
       return (b.updatedAt || 0) - (a.updatedAt || 0)
     })
 
-  const changeView = async (v) => {
-    setView(v)
-    await setSettings({ view: v })
-  }
-
   const onSaved = () => {}
 
   return (
@@ -92,6 +82,20 @@ export default function Inventory() {
           </button>
         </div>
       </div>
+
+      {/* Expiring soon — one tap to filter */}
+      {expiring.length > 0 && (
+        <button
+          onClick={() => setStatus('soon')}
+          className="w-full card p-3 flex items-center gap-2.5 text-left border border-amber-200 bg-amber-50"
+        >
+          <Clock size={16} className="text-amber-600 shrink-0" />
+          <span className="text-sm font-semibold text-amber-800 flex-1">
+            {expiring.length} item{expiring.length > 1 ? 's' : ''} expiring soon or expired
+          </span>
+          <span className="text-xs font-bold text-amber-700">View →</span>
+        </button>
+      )}
 
       {/* Search */}
       <div className="relative">
@@ -115,10 +119,9 @@ export default function Inventory() {
       <div className="flex items-center gap-1.5 flex-wrap">
         {[
           { id: 'all', label: 'All' },
-          { id: 'stock', label: 'In stock' },
+          { id: 'soon', label: 'Expiring' },
           { id: 'low', label: 'Low' },
           { id: 'out', label: 'Out' },
-          { id: 'soon', label: 'Expiring' },
         ].map((s) => (
           <button key={s.id} className={status === s.id ? 'chip-on' : 'chip-off'} onClick={() => setStatus(s.id)}>
             {s.label}
@@ -134,66 +137,12 @@ export default function Inventory() {
         </label>
       </div>
 
-      {/* View toggle */}
-      <div className="flex items-center gap-1 bg-white rounded-xl p-1 w-fit shadow-sm">
-        {VIEWS.map(({ id, icon: Icon, label }) => (
-          <button
-            key={id}
-            onClick={() => changeView(id)}
-            className={`btn px-3 py-1.5 text-xs ${view === id ? 'bg-terra-500 text-white' : 'text-ink/50'}`}
-          >
-            <Icon size={14} /> {label}
-          </button>
+      {/* Content */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+        {filtered.map((i) => (
+          <ItemCard key={i.id} item={i} zones={zoneMap} onEdit={setEditItem} onDelete={onSaved} />
         ))}
       </div>
-
-      {/* Content */}
-      {view === 'grid' && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
-          {filtered.map((i) => (
-            <ItemCard key={i.id} item={i} zones={zoneMap} onEdit={setEditItem} onDelete={onSaved} />
-          ))}
-        </div>
-      )}
-      {view === 'list' && (
-        <div className="space-y-1.5">
-          {filtered.map((i) => (
-            <ItemRow key={i.id} item={i} zones={zoneMap} onEdit={setEditItem} onDelete={onSaved} />
-          ))}
-        </div>
-      )}
-      {view === 'board' && (
-        <div className="grid md:grid-cols-2 gap-3">
-          {zones.map((z) => {
-            const zi = filtered.filter((i) => i.zoneId === z.id)
-            const zshelves = shelves.filter((s) => s.zoneId === z.id)
-            return (
-              <section key={z.id} className="card p-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <FolderOpen size={15} className="text-terra-500" />
-                  <h2 className="font-bold text-sm flex-1">{z.name}</h2>
-                  <span className="text-[11px] text-ink/45 font-bold">{zi.length}</span>
-                </div>
-                {zi.length === 0 && <p className="text-xs text-ink/35 py-2">Empty</p>}
-                <div className="space-y-1.5">
-                  {zi.map((i) => (
-                    <ItemRow key={i.id} item={i} zones={zoneMap} onEdit={setEditItem} onDelete={onSaved} />
-                  ))}
-                </div>
-                {zshelves.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {zshelves.map((s) => (
-                      <span key={s.id} className="text-[10px] font-bold text-ink/40 bg-creamdark/50 rounded-full px-2 py-0.5">
-                        {s.name}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )
-          })}
-        </div>
-      )}
       {!filtered.length && (
         <div className="card p-10 text-center">
           <p className="font-bold mb-1">Nothing here yet</p>

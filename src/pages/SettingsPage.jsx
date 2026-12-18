@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   Sparkles, KeyRound, Plug, RefreshCw, Loader2, CheckCircle2, XCircle,
-  Github, Download, Upload, FolderPlus, Trash2, Plus, X,
+  Github, Download, Upload, Trash2, X,
 } from 'lucide-react'
 import { db, getSettings, setSettings } from '../db/db.js'
 import { clearDemoData } from '../db/seed.js'
@@ -11,18 +11,15 @@ import {
 } from '../services/ai/providers.js'
 import { downloadBackup, importBackup } from '../services/sync/backup.js'
 import { syncNow } from '../services/sync/gist.js'
-import { uid } from '../db/db.js'
 import { useToast } from '../components/Toast.jsx'
 
 export default function SettingsPage() {
   const settings = useLiveQuery(() => getSettings(), [])
   const [tab, setTab] = useState('ai')
-  const zones = useLiveQuery(() => db.zones.orderBy('order').toArray(), []) || []
 
   const tabs = [
     { id: 'ai', label: 'AI & Connection' },
     { id: 'sync', label: 'Sync & Backup' },
-    { id: 'zones', label: 'Zones' },
     { id: 'prefs', label: 'Preferences' },
     { id: 'data', label: 'Data' },
   ]
@@ -39,7 +36,6 @@ export default function SettingsPage() {
       </div>
       {tab === 'ai' && <AiHub settings={settings} />}
       {tab === 'sync' && <SyncHub settings={settings} />}
-      {tab === 'zones' && <ZonesManager zones={zones} />}
       {tab === 'prefs' && <Prefs settings={settings} />}
       {tab === 'data' && <DataZone settings={settings} />}
     </div>
@@ -380,117 +376,6 @@ function SyncHubForm({ s }) {
   )
 }
 
-/* ═══════════════════ Zones Manager ═══════════════════ */
-
-function ZonesManager({ zones }) {
-  const toast = useToast()
-  const shelves = useLiveQuery(() => db.shelves.toArray(), []) || []
-  const [newZone, setNewZone] = useState('')
-  const [shelfFor, setShelfFor] = useState(null)
-  const [newShelf, setNewShelf] = useState('')
-
-  const addZone = async () => {
-    const name = newZone.trim()
-    if (!name) return
-    await db.zones.add({ id: uid(), name, order: zones.length, kind: 'custom' })
-    setNewZone('')
-    toast(`Zone “${name}” added`)
-  }
-
-  const renameZone = async (z) => {
-    const name = window.prompt('Rename zone', z.name)
-    if (name && name.trim()) {
-      await db.zones.update(z.id, { name: name.trim() })
-      toast('Zone renamed')
-    }
-  }
-
-  const removeZone = async (z) => {
-    const count = await db.items.where('zoneId').equals(z.id).count()
-    if (!window.confirm(`Delete zone “${z.name}”?${count ? `\n${count} item(s) will move to Pantry.` : ''}`)) return
-    const shelvesHere = await db.shelves.where('zoneId').equals(z.id).toArray()
-    await db.items.where('zoneId').equals(z.id).modify({ zoneId: 'pantry' })
-    await db.shelves.where('zoneId').equals(z.id).delete()
-    await db.zones.delete(z.id)
-    // tombstone so a later Gist sync can't resurrect the zone/shelves
-    await db.tombstones.bulkAdd([
-      { id: z.id, coll: 'zones', at: Date.now() },
-      ...shelvesHere.map((s) => ({ id: s.id, coll: 'shelves', at: Date.now() })),
-    ])
-    toast('Zone removed')
-  }
-
-  const addShelf = async () => {
-    const name = newShelf.trim()
-    if (!name || !shelfFor) return
-    await db.shelves.add({ id: uid(), zoneId: shelfFor, name, order: shelves.length })
-    setNewShelf('')
-    toast(`Shelf “${name}” added`)
-  }
-
-  const removeShelf = async (s) => {
-    await db.shelves.delete(s.id)
-    // shelfId is not an indexed key — filter instead of where()
-    await db.items.filter((i) => i.shelfId === s.id).modify({ shelfId: null })
-    await db.tombstones.put({ id: s.id, coll: 'shelves', at: Date.now() })
-    toast('Shelf removed')
-  }
-
-  return (
-    <div className="space-y-4">
-      <div className="card p-4 space-y-2.5">
-        <h2 className="font-bold">Storage zones</h2>
-        <p className="text-[11px] text-ink/50">Add rooms, rename the defaults, or delete custom ones. Sub-shelves (e.g. “Fridge Door”, “Crisper Drawer”) appear in item forms & the board view.</p>
-        {zones.map((z) => {
-          const zs = shelves.filter((s) => s.zoneId === z.id)
-          const preset = !['fridge', 'freezer', 'pantry', 'rack', 'counter'].includes(z.id)
-          return (
-            <div key={z.id} className="rounded-xl border border-creamdark p-2.5">
-              <div className="flex items-center gap-2">
-                <FolderIcon />
-                <span className="font-semibold text-sm flex-1">{z.name}</span>
-                <button className="text-xs font-bold text-terra-600" onClick={() => renameZone(z)}>Rename</button>
-                <button className="text-xs font-bold text-ink/40" onClick={() => setShelfFor(shelfFor === z.id ? null : z.id)}>
-                  {shelfFor === z.id ? 'Hide shelves' : `Shelves (${zs.length})`}
-                </button>
-                {preset ? null : (
-                  <button className="text-xs font-bold text-red-500" onClick={() => removeZone(z)}>Delete</button>
-                )}
-              </div>
-              {shelfFor === z.id && (
-                <div className="mt-2 pl-6 space-y-1">
-                  {zs.map((s) => (
-                    <div key={s.id} className="flex items-center gap-2 text-sm">
-                      <span className="text-ink/50">{s.name}</span>
-                      <button className="ml-auto text-xs text-red-500 font-bold" onClick={() => removeShelf(s)}>remove</button>
-                    </div>
-                  ))}
-                  <div className="flex gap-1.5 pt-1">
-                    <input className="field" placeholder="e.g. Fridge Door" value={newShelf} onChange={(e) => setNewShelf(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addShelf()} />
-                    <button className="btn-soft px-3" onClick={addShelf}><Plus size={14} /></button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )
-        })}
-        <div className="flex gap-1.5">
-          <input className="field" placeholder="New zone — e.g. Garage, Larder" value={newZone} onChange={(e) => setNewZone(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addZone()} />
-          <button className="btn-primary px-4" onClick={addZone}><Plus size={15} /></button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function FolderIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-terra-500">
-      <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-    </svg>
-  )
-}
-
 /* ═══════════════════ Preferences ═══════════════════ */
 
 function Prefs({ settings }) {
@@ -508,17 +393,6 @@ function Prefs({ settings }) {
               onClick={() => setSettings({ units: u })}
             >
               {u === 'metric' ? 'Metric (g, kg, mL, L)' : 'Imperial (oz, lb, fl oz)'}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div>
-        <h2 className="font-bold">Default view</h2>
-        <p className="text-[11px] text-ink/50 mb-2">Used on the Stock tab.</p>
-        <div className="flex gap-1.5">
-          {[['grid', 'Icon grid'], ['list', 'Compact list'], ['board', 'Zone board']].map(([v, label]) => (
-            <button key={v} className={s.view === v ? 'chip-on' : 'chip-off'} onClick={() => setSettings({ view: v })}>
-              {label}
             </button>
           ))}
         </div>
