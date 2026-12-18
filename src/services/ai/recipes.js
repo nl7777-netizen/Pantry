@@ -33,17 +33,22 @@ export function stockSummary(items) {
 
 /** Offline rule-based fallback so the assistant works with no AI configured. */
 export function localIdeas(items) {
-  const have = (kw) => items.find((i) => i.qty > 0 && i.name.toLowerCase().includes(kw))
+  // Match whole words (with simple s/es plurals). Plain substring matching
+  // let 'egg' match "eggplant" and 'pea' match "peanut", inventing protein/veg
+  // the household doesn't actually have.
+  const words = (name) => String(name || '').toLowerCase().split(/[^a-z0-9]+/)
+  const hasWord = (name, kw) => words(name).some((w) => w === kw || w === `${kw}s` || w === `${kw}es`)
+  const have = (kw) => items.find((i) => i.qty > 0 && hasWord(i.name, kw))
   const ideas = []
   const protein = have('chicken') || have('beef') || have('pork') || have('fish') || have('salmon') || have('shrimp') || have('prawn') || have('egg')
   const veg = have('spinach') || have('tomato') || have('onion') || have('carrot') || have('pea') || have('cabbage') || have('lettuce') || have('pepper') || have('capsicum') || have('zucchini') || have('courgette') || have('broccoli') || have('mushroom')
   const carb = have('rice') || have('spaghetti') || have('pasta') || have('noodle') || have('bread') || have('potato') || have('lentil') || have('bean')
   const dairy = have('cheese') || have('yogurt') || have('yoghurt') || have('butter') || have('milk')
-  const oil = have('olive oil') || have('oil')
+  const oil = have('oil')
   const garlic = have('garlic')
 
   const base = { oil: 'Cooking oil', garlic: 'Garlic', salt: 'Salt' }
-  const missing = (names) => names.filter((n) => !items.find((i) => i.qty > 0 && i.name.toLowerCase().includes(n.toLowerCase())))
+  const missing = (names) => names.filter((n) => !items.some((i) => i.qty > 0 && hasWord(i.name, n.toLowerCase())))
 
   if (protein && carb) {
     ideas.push({
