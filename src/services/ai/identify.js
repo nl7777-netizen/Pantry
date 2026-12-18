@@ -92,7 +92,7 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
   onStep('ai')
   const order = providerOrder(settings, 'identify')
   const useGrounding = order.includes('gemini')
-  const { text, provider } = await callVision(settings, 'identify', {
+  const { text, provider, grounded } = await callVision(settings, 'identify', {
     image,
     prompt: VISION_PROMPT,
     grounding: useGrounding,
@@ -133,7 +133,12 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
   onStep('done')
   return {
     product,
-    source: provider === 'gemini' ? 'Gemini + Google Search' : 'LM Studio vision',
+    source:
+      provider === 'gemini'
+        ? grounded
+          ? 'Gemini + Google Search'
+          : 'Gemini vision'
+        : 'LM Studio vision',
     fromCatalog: false,
   }
 }

@@ -66,7 +66,7 @@ export const DEFAULT_SETTINGS = {
   seeded: false,
   ai: {
     lm: { baseUrl: 'http://localhost:1234/v1', key: '', chatModel: '', visionModel: '' },
-    gemini: { apiKey: '', model: 'gemini-2.5-flash', customModel: '' },
+    gemini: { apiKey: '', model: 'gemini-flash-lite-latest', customModel: '' },
     // per-task primary provider: 'lm' | 'gemini' — the other is the automatic fallback
     routing: { identify: 'gemini', recipes: 'gemini', receipt: 'gemini' },
   },

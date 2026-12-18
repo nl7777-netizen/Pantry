@@ -214,8 +214,22 @@ export async function callVision(settings, task, { image, prompt, grounding = fa
           ],
         },
       ]
-      const text = await geminiChat(settings.ai.gemini, { model, contents, grounding })
-      return { text, provider: 'gemini' }
+      // Free-tier keys often carry no Google Search grounding quota
+      // (RESOURCE_EXHAUSTED on every model). Degrade to a plain vision
+      // call instead of failing the task, and report what actually ran.
+      let grounded = false
+      let text
+      if (grounding) {
+        try {
+          text = await geminiChat(settings.ai.gemini, { model, contents, grounding: true })
+          grounded = true
+        } catch {
+          text = await geminiChat(settings.ai.gemini, { model, contents, grounding: false })
+        }
+      } else {
+        text = await geminiChat(settings.ai.gemini, { model, contents, grounding })
+      }
+      return { text, provider: 'gemini', grounded }
     } catch (e) {
       lastErr = e
     }
