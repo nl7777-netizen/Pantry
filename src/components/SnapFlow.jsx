@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useRef, useState, useEffect } from 'react'
 import { Camera, Upload, ScanBarcode, Sparkles, Loader2, AlertTriangle, ImagePlus } from 'lucide-react'
 import Modal from './Modal.jsx'
 import BarcodeScanner from './BarcodeScanner.jsx'
@@ -37,6 +37,10 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
   const [source, setSource] = useState('')
   const [form, setForm] = useState(null) // editable product fields
   const [thumbUrl, setThumbUrl] = useState(null)
+
+  // Release the thumbnail object URL when it is replaced or the flow closes —
+  // blob URLs are never GC'd until explicitly revoked.
+  useEffect(() => () => { if (thumbUrl) URL.revokeObjectURL(thumbUrl) }, [thumbUrl])
 
   const setF = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
