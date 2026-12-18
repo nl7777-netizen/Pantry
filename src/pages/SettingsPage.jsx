@@ -2,10 +2,12 @@ import React, { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   Sparkles, KeyRound, Plug, RefreshCw, Loader2, CheckCircle2, XCircle,
-  Github, Download, Upload, Trash2, X,
+  Github, Download, Upload, Trash2, X, Eraser, AlertTriangle,
 } from 'lucide-react'
 import { db, getSettings, setSettings } from '../db/db.js'
 import { clearDemoData } from '../db/seed.js'
+import { clearPantryAndShopping } from '../services/inventory.js'
+import Modal from '../components/Modal.jsx'
 import {
   testLm, testGemini, lmListModels, geminiListModels, friendlyError,
 } from '../services/ai/providers.js'
@@ -453,6 +455,13 @@ function Prefs({ settings }) {
 function DataZone({ settings }) {
   const toast = useToast()
   const s = settings || {}
+  // Live counts so the clear section and its warning can state exactly what
+  // will be removed (and the button can disable itself when there's nothing
+  // to clear).
+  const itemCount = useLiveQuery(() => db.items.count(), []) ?? 0
+  const shoppingCount = useLiveQuery(() => db.shopping.count(), []) ?? 0
+  const [showClear, setShowClear] = useState(false)
+  const [clearing, setClearing] = useState(false)
 
   const clearDemo = async () => {
     if (!window.confirm('Remove demo data? This clears ALL items, catalog products and the shopping list.')) return
@@ -474,6 +483,19 @@ function DataZone({ settings }) {
     }
   }
 
+  const confirmClear = async () => {
+    setClearing(true)
+    try {
+      const { items, shopping } = await clearPantryAndShopping()
+      setShowClear(false)
+      toast(`Pantry & shopping list cleared — ${items} stock item${items === 1 ? '' : 's'}, ${shopping} list entr${shopping === 1 ? 'y' : 'ies'}`)
+    } catch (e) {
+      toast(`Could not clear: ${e.message}`)
+    } finally {
+      setClearing(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       <section className="card p-4 space-y-2">
@@ -485,6 +507,22 @@ function DataZone({ settings }) {
         </p>
         <button className="btn-danger text-xs" onClick={clearDemo}>
           <Trash2 size={13} /> Clear demo data
+        </button>
+      </section>
+      <section className="card p-4 space-y-2">
+        <h2 className="font-bold flex items-center gap-2 text-amber-700">
+          <Eraser size={15} /> Clear pantry & shopping list
+        </h2>
+        <p className="text-[11px] text-ink/50">
+          Remove every stock item ({itemCount}) and shopping-list entry ({shoppingCount}) in one go.
+          Your product catalog, zones, receipts and settings are kept.
+        </p>
+        <button
+          className="btn-danger text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+          onClick={() => setShowClear(true)}
+          disabled={!itemCount && !shoppingCount}
+        >
+          <Trash2 size={13} /> Clear pantry & shopping list
         </button>
       </section>
       <section className="card p-4 space-y-2 border-red-200">
@@ -500,6 +538,38 @@ function DataZone({ settings }) {
         Your data lives in this browser's IndexedDB. Use JSON export (Sync & Backup) or Gist sync to keep a backup or move
         to a new phone.
       </p>
+      {showClear && (
+        <Modal
+          title="Clear pantry & shopping list?"
+          onClose={() => { if (!clearing) setShowClear(false) }}
+          footer={
+            <div className="flex justify-end gap-2">
+              <button className="btn-soft text-xs" onClick={() => setShowClear(false)} disabled={clearing}>
+                Cancel
+              </button>
+              <button className="btn-danger text-xs" onClick={confirmClear} disabled={clearing}>
+                {clearing ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                {clearing ? 'Clearing…' : `Yes, clear ${itemCount + shoppingCount} ${itemCount + shoppingCount === 1 ? 'entry' : 'entries'}`}
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-3">
+            <div className="flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-3 py-2.5">
+              <AlertTriangle size={16} className="text-red-500 shrink-0 mt-0.5" />
+              <p className="text-[13px] leading-relaxed text-red-700">
+                <b>This cannot be undone.</b> All {itemCount} stock item{itemCount === 1 ? '' : 's'} and{' '}
+                {shoppingCount} shopping-list entr{shoppingCount === 1 ? 'y' : 'ies'} will be permanently
+                deleted from this device.
+              </p>
+            </div>
+            <p className="text-[12px] text-ink/55 leading-relaxed">
+              Kept: your product catalog, storage zones, receipt history and settings. For a safety net,
+              export a JSON backup first (Settings → Sync & Backup) — you can restore it any time.
+            </p>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

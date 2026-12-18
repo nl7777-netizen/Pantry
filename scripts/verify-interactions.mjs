@@ -286,6 +286,68 @@ pass('quick-pick: Enter picks the highlighted match', enterPick && /Milk/.test(n
 await pressEscape()
 await sleep(400)
 
+// ═══ TEST 8: clear pantry & shopping list (Settings → Data, with warning) ═══
+const clickModalButton = (label) => safeEv(`(() => {
+  const modals = [...document.querySelectorAll('div.fixed.inset-0')]
+  const modal = modals[modals.length - 1]
+  if (!modal) return false
+  const els = [...modal.querySelectorAll('button')]
+  const el = els.find((e) => e.textContent.trim().replace(/\\s+/g, ' ').includes(${JSON.stringify(label)}))
+  if (!el || el.disabled) return false
+  el.click()
+  return true
+})()`)
+const clickClearButton = () => safeEv(`(() => {
+  const els = [...document.querySelectorAll('button')]
+  const el = els.find((e) => e.textContent.trim().replace(/\\s+/g, ' ').includes('Clear pantry & shopping list'))
+  if (!el || el.disabled) return false
+  el.click()
+  return true
+})()`)
+await nav('/settings')
+await clickText('Data')
+await sleep(600)
+const before = {
+  items: (await idb('items'))?.length ?? -1,
+  shopping: (await idb('shopping'))?.length ?? -1,
+  catalog: (await idb('catalog'))?.length ?? -1,
+}
+const pressed = await clickClearButton()
+await sleep(600)
+text = await bodyText()
+const warned = text.includes('This cannot be undone') && text.includes('Clear pantry & shopping list?')
+pass('clear: button press shows a warning modal', pressed === true && warned,
+  pressed === false ? 'button missing/disabled' : (warned ? 'warning shown' : 'no warning text'))
+// Cancel must dismiss the warning and keep every row
+await clickModalButton('Cancel')
+await sleep(500)
+text = await bodyText()
+const afterCancel = (await idb('items'))?.length ?? -1
+pass('clear: Cancel keeps all data', !text.includes('This cannot be undone') && afterCancel === before.items,
+  `items ${before.items} → ${afterCancel}`)
+// Confirm for real: items + shopping emptied, catalog kept, tombstones written
+await clickClearButton()
+await sleep(500)
+const confirmed = await clickModalButton('Yes, clear')
+await sleep(1000)
+const after = {
+  items: (await idb('items'))?.length ?? -1,
+  shopping: (await idb('shopping'))?.length ?? -1,
+  catalog: (await idb('catalog'))?.length ?? -1,
+  tombstones: (await idb('tombstones'))?.length ?? -1,
+}
+pass('clear: confirm empties stock + shopping list',
+  confirmed === true && after.items === 0 && after.shopping === 0, JSON.stringify(after))
+pass('clear: catalog kept + deletions tombstoned',
+  after.catalog === before.catalog && after.tombstones >= before.items + before.shopping,
+  `catalog ${before.catalog} → ${after.catalog}, tombstones=${after.tombstones}`)
+text = await bodyText()
+pass('clear: button disables when nothing left to clear', await safeEv(`(() => {
+  const els = [...document.querySelectorAll('button')]
+  const el = els.find((e) => e.textContent.trim().replace(/\\s+/g, ' ').includes('Clear pantry & shopping list'))
+  return el ? el.disabled : null
+})()`) === true)
+
 console.log('\n===== EXCEPTIONS =====')
 console.log(exceptions.slice(0, 10).join('\n') || '(none)')
 

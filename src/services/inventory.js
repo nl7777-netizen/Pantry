@@ -83,6 +83,31 @@ export async function deleteItem(item) {
 }
 
 /**
+ * Clear the entire pantry (every stock item) and the whole shopping list in
+ * one transaction. Every removed row is tombstoned so Gist sync propagates
+ * the clear instead of resurrecting rows on other devices. Product catalog,
+ * zones, receipts and settings are kept. Returns {items, shopping} counts.
+ */
+export async function clearPantryAndShopping() {
+  const removed = { items: 0, shopping: 0 }
+  await db.transaction('rw', [db.items, db.shopping, db.tombstones], async () => {
+    const [items, shopping] = await Promise.all([db.items.toArray(), db.shopping.toArray()])
+    removed.items = items.length
+    removed.shopping = shopping.length
+    if (items.length || shopping.length) {
+      const at = Date.now()
+      await db.tombstones.bulkPut([
+        ...items.map((r) => ({ id: r.id, coll: 'items', at })),
+        ...shopping.map((r) => ({ id: r.id, coll: 'shopping', at })),
+      ])
+    }
+    await db.items.clear()
+    await db.shopping.clear()
+  })
+  return removed
+}
+
+/**
  * "Restock purchased items": move every checked shopping entry back into its
  * default zone as a live inventory item.
  */
