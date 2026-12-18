@@ -422,7 +422,9 @@ function DataZone({ settings }) {
   const clearDemo = async () => {
     if (!window.confirm('Remove demo data? This clears ALL items, catalog products and the shopping list.')) return
     await clearDemoData()
-    await setSettings({ seeded: false })
+    // Keep `seeded` true: first-run seeding must not run again on the next
+    // launch, or the demo set the user just cleared would come straight back.
+    await setSettings({ seeded: true })
     toast('Demo data cleared')
   }
 

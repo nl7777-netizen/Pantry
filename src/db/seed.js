@@ -1,12 +1,17 @@
-import { db, DEFAULT_ZONES, uid, setSettings } from './db.js'
+import { db, DEFAULT_ZONES, uid, setSettings, getSettings } from './db.js'
 import { todayStr } from '../utils/freshness.js'
 import { matchIcon, suggestCategory } from '../data/iconMatcher.js'
 
 /**
  * First-launch demo data so the app feels alive immediately.
- * Skipped if the user has already seeded (or imported) data.
+ * Runs at most once per device: the `seeded` settings flag (not "has items")
+ * is the gate, so a user who cleared the demo data never gets it back —
+ * re-seeding would resurrect intentionally deleted rows and duplicate the
+ * demo catalog by barcode on every restart.
  */
 export async function seedIfEmpty() {
+  const st = await getSettings()
+  if (st?.seeded) return
   const hasItems = await db.items.count()
   const hasZones = await db.zones.count()
   if (hasItems > 0) return
@@ -122,12 +127,25 @@ export async function seedIfEmpty() {
   await setSettings({ seeded: true })
 }
 
-/** Remove all demo data (and optionally all data) from Settings. */
+/** Remove all data from Settings ("Clear demo data" — the dialog clears everything). */
 export async function clearDemoData() {
   await db.transaction('rw', [db.items, db.catalog, db.shopping, db.tombstones], async () => {
+    // Tombstone every row we remove so Gist sync propagates the clear instead
+    // of resurrecting the rows on other devices. (Previously this cleared the
+    // tombstones table too, which is exactly what let deleted rows come back.)
+    const [items, catalog, shopping] = await Promise.all([
+      db.items.toArray(),
+      db.catalog.toArray(),
+      db.shopping.toArray(),
+    ])
+    const at = Date.now()
+    await db.tombstones.bulkPut([
+      ...items.map((r) => ({ id: r.id, coll: 'items', at })),
+      ...catalog.map((r) => ({ id: r.id, coll: 'catalog', at })),
+      ...shopping.map((r) => ({ id: r.id, coll: 'shopping', at })),
+    ])
     await db.items.clear()
     await db.catalog.clear()
     await db.shopping.clear()
-    await db.tombstones.clear()
   })
 }
