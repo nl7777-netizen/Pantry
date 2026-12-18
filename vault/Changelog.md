@@ -3,7 +3,21 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-18 (latest) — Full debug audit: 16 fixes shipped live
+## 2026-12-18 (latest) — Add-item quick-pick: ranked fuzzy matching + keyboard selection (4f89d15, 75447d1)
+
+The add-item form's quick-pick only matched substrings, so a typo found
+nothing. New `src/utils/quickPick.js` ranks every catalog product by match
+quality — exact → prefix → contains → brand/barcode → close spelling
+(Levenshtein; queries ≥5 chars tolerate 2 edits, shorter ones 1; multi-word
+queries match word-by-word, so "milnk" finds Full Cream Milk 2L and "chiken
+breast" finds Chicken Breast Fillets, while "pan" still doesn't reach
+"pasta"). The top match is preselected and highlighted: ↑/↓ move the
+highlight (wrapping), Enter picks it, mouse hover syncs it. A 2+ char query
+with no match now shows a hint that the item will be saved as new.
+Interaction suite extended with two checks (typo finds Milk; Enter picks the
+highlighted row) — **19/19 green, zero console exceptions**.
+
+## 2026-12-18 — Full debug audit: 16 fixes shipped live
 
 Deep audit of the whole app (services, sync, PWA, pages), triaged into
 critical/major/minor, every actionable finding fixed and shipped. 16 commits
