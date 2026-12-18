@@ -108,9 +108,13 @@ export function ItemCard({ item, zones = {}, onEdit, onDelete }) {
 
   const remove = async () => {
     if (!window.confirm(`Delete "${live.name}" from inventory?`)) return
-    await deleteItem(live)
-    toast(`${live.name} deleted`)
-    onDelete?.(live)
+    try {
+      await deleteItem(live)
+      toast(`${live.name} deleted`)
+      onDelete?.(live)
+    } catch (e) {
+      toast(`Could not delete: ${e.message}`)
+    }
   }
 
   return (
@@ -153,9 +157,13 @@ export function ItemRow({ item, zones = {}, onEdit, onDelete }) {
 
   const remove = async () => {
     if (!window.confirm(`Delete "${live.name}" from inventory?`)) return
-    await deleteItem(live)
-    toast(`${live.name} deleted`)
-    onDelete?.(live)
+    try {
+      await deleteItem(live)
+      toast(`${live.name} deleted`)
+      onDelete?.(live)
+    } catch (e) {
+      toast(`Could not delete: ${e.message}`)
+    }
   }
 
   return (
@@ -185,6 +193,7 @@ export function ItemRow({ item, zones = {}, onEdit, onDelete }) {
 export function ConsumePresets({ item, onDone }) {
   const toast = useToast()
   const mode = useUnitsMode()
+  const [busy, setBusy] = useState(false)
   // Fractional units (g/kg/mL/L) can use half of a single unit; countable
   // units (pcs/pack/…) only make sense with 2 or more.
   const weighable = ['g', 'kg', 'mL', 'L'].includes(item.unit)
@@ -193,28 +202,43 @@ export function ConsumePresets({ item, onDone }) {
     <div className="grid grid-cols-2 gap-2">
       <button
         className="btn-soft text-xs"
-        disabled={item.qty < 1 || (item.qty <= 1 && !weighable)}
+        disabled={busy || item.qty < 1 || (item.qty <= 1 && !weighable)}
         onClick={async () => {
           const prev = item.qty
-          const { item: updated } = await changeQty(item.id, half, { markOpened: true })
-          toast(`${updated.name}: used half (${fmtQty(half, updated.unit, mode)} left)`, {
-            action: { label: 'Undo', fn: () => changeQty(item.id, prev, { undoable: false }) },
-          })
-          onDone?.(updated)
+          setBusy(true)
+          try {
+            const { item: updated } = await changeQty(item.id, half, { markOpened: true })
+            toast(`${updated.name}: used half (${fmtQty(half, updated.unit, mode)} left)`, {
+              action: { label: 'Undo', fn: () => changeQty(item.id, prev, { undoable: false }) },
+            })
+            onDone?.(updated)
+          } catch (e) {
+            toast(`Could not update: ${e.message}`)
+          } finally {
+            setBusy(false)
+          }
         }}
       >
         Used half
       </button>
       <button
         className="btn-danger text-xs"
+        disabled={busy}
         onClick={async () => {
           const prev = item.qty
-          const { item: updated, shoppingAdded } = await changeQty(item.id, 0)
-          toast(`${updated.name} finished`, {
-            action: { label: 'Undo', fn: () => changeQty(item.id, prev, { undoable: false }) },
-          })
-          if (shoppingAdded) toast('Added to shopping list')
-          onDone?.(updated)
+          setBusy(true)
+          try {
+            const { item: updated, shoppingAdded } = await changeQty(item.id, 0)
+            toast(`${updated.name} finished`, {
+              action: { label: 'Undo', fn: () => changeQty(item.id, prev, { undoable: false }) },
+            })
+            if (shoppingAdded) toast('Added to shopping list')
+            onDone?.(updated)
+          } catch (e) {
+            toast(`Could not update: ${e.message}`)
+          } finally {
+            setBusy(false)
+          }
         }}
       >
         Finished
