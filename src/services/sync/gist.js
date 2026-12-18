@@ -147,7 +147,9 @@ export async function syncNow(settings, onStep = () => {}) {
     await gh(
       `${API}/gists/${gistId}`,
       {
-        method: 'POST',
+        // GitHub docs specify PATCH for updating a gist; POST is not a
+        // documented update verb on this route.
+        method: 'PATCH',
         body: JSON.stringify({
           files: { [FILE_NAME]: { content: JSON.stringify(merged) } },
         }),
