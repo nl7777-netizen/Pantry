@@ -40,7 +40,10 @@ export async function offBarcode(barcode) {
 /** Free-text search. Returns up to `size` normalized products. */
 export async function offSearch(query, size = 5) {
   try {
-    const url = `${BASE}/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&size=${size}`
+    // The legacy cgi/search.pl endpoint 503s for anonymous clients ("heavy
+    // abuse by LLMs and scrapers"); api/v2/search works anonymously and
+    // honours page_size (the old `size` param was ignored anyway).
+    const url = `${BASE}/api/v2/search?search_terms=${encodeURIComponent(query)}&page_size=${size}&fields=${FIELDS}`
     const j = await getJson(url)
     return (j.products || []).filter((p) => p.product_name).map(normalize)
   } catch {
