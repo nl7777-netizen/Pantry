@@ -22,6 +22,12 @@ Wife-feedback pass: the app now has exactly three zones and one home screen.
 - Tests updated (`verify-interactions.mjs` 17/17 pass, `shot-features.mjs`
   shots regenerated); `npm run build` green; pushed to `main`, live bundle
   verified.
+- Security decision: user offered a Gemini API key to commit so the wife's
+  phone could use AI. **Declined and recorded here**: the repo is public and
+  the PWA bundle is public, so any committed key is public forever (git
+  history included). Keys stay per-device in browser settings (Settings →
+  AI & Connection). If a shared key is ever wanted, it must live behind a
+  server-side proxy (e.g. Cloudflare Worker), never in the repo/bundle.
 
 ## 2026-12-18
 
