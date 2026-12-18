@@ -36,7 +36,9 @@ export default function ShoppingList() {
       }
       return true
     })
-    .filter((i) => !shopping.some((s) => !s.checked && (s.catalogId ? s.catalogId === i.catalogId : s.name.toLowerCase() === i.name.toLowerCase())))
+    // String(...) guards: a legacy shopping row with a missing/non-string name
+    // must never crash the page render (it used to throw during render).
+    .filter((i) => !shopping.some((s) => !s.checked && (s.catalogId ? s.catalogId === i.catalogId : String(s.name || '').toLowerCase() === String(i.name || '').toLowerCase())))
     .slice(0, 8)
 
   // The only categories are the storage zones — group the list by zone.
@@ -53,16 +55,21 @@ export default function ShoppingList() {
 
   const add = async () => {
     if (!name.trim()) return
-    const entry = await ensureShoppingEntry({
-      name: name.trim(),
-      qty: Number(qty) > 0 ? Number(qty) : 1,
-      unit,
-      iconId: matchIcon(name) || 'box',
-      auto: false,
-    })
-    toast(`${entry.name} added to list`)
-    setName('')
-    setQty(1)
+    try {
+      const entry = await ensureShoppingEntry({
+        name: name.trim(),
+        qty: Number(qty) > 0 ? Number(qty) : 1,
+        unit,
+        iconId: matchIcon(name) || 'box',
+        auto: false,
+      })
+      toast(`${entry.name} added to list`)
+      setName('')
+      setQty(1)
+    } catch (e) {
+      // Never fail silently — an add that didn't happen must be visible.
+      toast(`Could not add “${name.trim()}”: ${e?.message || e}`)
+    }
   }
 
   const toggle = async (s) => {
@@ -80,16 +87,20 @@ export default function ShoppingList() {
   }
 
   const addSuggested = async (i) => {
-    const entry = await ensureShoppingEntry({
-      catalogId: i.catalogId,
-      name: i.name,
-      qty: 1,
-      unit: i.unit,
-      iconId: i.iconId,
-      zoneId: i.zoneId,
-      auto: true,
-    })
-    toast(`${entry.name} added`)
+    try {
+      const entry = await ensureShoppingEntry({
+        catalogId: i.catalogId,
+        name: i.name,
+        qty: 1,
+        unit: i.unit,
+        iconId: i.iconId,
+        zoneId: i.zoneId,
+        auto: true,
+      })
+      toast(`${entry.name} added`)
+    } catch (e) {
+      toast(`Could not add “${i.name}”: ${e?.message || e}`)
+    }
   }
 
   const readdReceipt = async (r, mode) => {

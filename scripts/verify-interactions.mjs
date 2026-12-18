@@ -1,6 +1,6 @@
 // Targeted interaction tests via CDP: receipt manual flow, 3-zone UI,
 // nested-modal Escape, barcode-only identify, inventory filters,
-// quick-pick ranking + keyboard selection.
+// quick-pick ranking + keyboard selection, shopping add vs corrupt rows.
 // Usage: node scripts/verify-interactions.mjs   (expects vite preview on :4173)
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const PORT = process.env.CDP_PORT || '9223'
@@ -347,6 +347,60 @@ pass('clear: button disables when nothing left to clear', await safeEv(`(() => {
   const el = els.find((e) => e.textContent.trim().replace(/\\s+/g, ' ').includes('Clear pantry & shopping list'))
   return el ? el.disabled : null
 })()`) === true)
+
+// ── Shopping add vs a corrupt (nameless) row — the "can't add items to the
+// shopping list" bug. ensureShoppingEntry's dedupe filter used to call
+// .toLowerCase() on s.name and throw an unhandled TypeError, so every add
+// failed silently (no row, no toast); the suggested-chips render path had the
+// same landmine. Uses raw IndexedDB (like scripts/repro-shopping2.mjs) so it
+// works against both dev and preview servers.
+await send('Page.navigate', { url: `${BASE}/#/shopping` })
+await sleep(2500)
+const seedCorrupt = await ev(`(async () => {
+  const db = await new Promise((res, rej) => {
+    const r = indexedDB.open('PantryDB')
+    r.onsuccess = () => res(r.result)
+r.onerror = () => rej(r.error)
+  })
+  const put = (store, row) => new Promise((res, rej) => {
+    const tx = db.transaction(store, 'readwrite')
+    tx.objectStore(store).put(row)
+    tx.oncomplete = res
+    tx.onerror = () => rej(tx.error)
+  })
+  // nameless shopping row, exactly like a bad gist/backup import would plant
+  await put('shopping', { id: 'corrupt-1', catalogId: null, qty: 1, unit: 'pcs', checked: false, auto: false, createdAt: Date.now() - 5000 })
+  // out-of-stock item so the suggested-chips filter actually scans the corrupt row
+  await put('items', { id: 'lowitem-1', name: 'Low Test Item', qty: 0, lowStock: 1, unit: 'pcs', zoneId: 'pantry', catalogId: null, iconId: 'box', tint: '', opened: false, expiryDate: '', purchaseDate: '', notes: '', createdAt: Date.now(), updatedAt: Date.now() })
+  db.close()
+  return true
+})()`)
+await sleep(800) // let the live queries re-render
+text = await bodyText()
+pass('shopping: page renders with corrupt nameless row present', seedCorrupt === true && text.includes('Shopping list'))
+const excBeforeCorrupt = exceptions.length
+await setInput('input[placeholder^="Add to list"]', 'Ghost Proof Milk')
+await sleep(150)
+await safeEv(`(() => { const b = document.querySelector('button[aria-label="Add"]'); if (b) { b.click(); return true } return false })()`)
+await sleep(800)
+const corruptAdd = await ev(`(async () => {
+  const db = await new Promise((res, rej) => {
+    const r = indexedDB.open('PantryDB')
+    r.onsuccess = () => res(r.result)
+    r.onerror = () => rej(r.error)
+  })
+  const rows = await new Promise((res, rej) => {
+    const rq = db.transaction('shopping').objectStore('shopping').getAll()
+    rq.onsuccess = () => res(rq.result)
+    rq.onerror = () => rej(rq.error)
+  })
+  db.close()
+  return { added: rows.some((r) => r.name === 'Ghost Proof Milk'), total: rows.length }
+})()`)
+pass('shopping: add succeeds despite corrupt nameless row', corruptAdd.added === true && corruptAdd.total >= 2, JSON.stringify(corruptAdd))
+text = await bodyText()
+pass('shopping: added item visible + success toast', text.includes('Ghost Proof Milk') && text.includes('added to list'))
+pass('shopping: no exceptions during corrupt-row add', exceptions.length === excBeforeCorrupt, exceptions.slice(excBeforeCorrupt).join(' | ').slice(0, 200))
 
 console.log('\n===== EXCEPTIONS =====')
 console.log(exceptions.slice(0, 10).join('\n') || '(none)')

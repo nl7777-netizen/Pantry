@@ -1,5 +1,6 @@
 // Manual JSON backup / restore (instant, 100% local, no account needed).
 import { db, pruneTombstones, getSettings, setSettings, sanitizeZoneState } from '../../db/db.js'
+import { repairShoppingNames } from '../../db/shoppingRepair.js'
 
 export async function buildExport() {
   const [zones, shelves, catalog, items, shopping, receipts, tombstones] = await Promise.all([
@@ -53,6 +54,8 @@ export async function importBackup(file, { merge = true } = {}) {
   // Old backups can contain zones the app no longer has (custom/Rack/Counter
   // rows): force the three-zone invariant before anything is written.
   sanitizeZoneState(d)
+  // Same invariant as Gist sync: no nameless shopping rows enter the DB.
+  repairShoppingNames(d.shopping, d.catalog || [])
 
   await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.receipts, db.tombstones], async () => {
     if (!merge) {

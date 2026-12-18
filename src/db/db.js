@@ -1,4 +1,5 @@
 import Dexie from 'dexie'
+import { repairShoppingName } from './shoppingRepair.js'
 
 export const db = new Dexie('PantryDB')
 
@@ -85,6 +86,21 @@ db.version(4).upgrade(async (tx) => {
   await tx.table('tombstones').bulkPut(
     extra.map((z) => ({ id: z.id, coll: 'zones', at: now }))
   )
+})
+
+// v5: a shopping row with a missing/non-string `name` used to make every
+// add fail silently — ensureShoppingEntry's dedupe filter called
+// .toLowerCase() on it — and could crash the shopping page render. The read
+// and write paths are now defensive (see shoppingRepair.js); this migration
+// heals rows already sitting on disk: recover the real name from the catalog
+// when the row has a catalogId, else give it the visible 'Item' placeholder.
+// Nothing is deleted, so a device holding the intact original of the same row
+// can never lose data through this migration.
+db.version(5).upgrade(async (tx) => {
+  const catalog = await tx.table('catalog').toArray()
+  await tx.table('shopping').toCollection().modify((s) => {
+    repairShoppingName(s, catalog)
+  })
 })
 
 /**

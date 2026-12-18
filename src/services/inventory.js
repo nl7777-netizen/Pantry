@@ -1,5 +1,6 @@
 // Central inventory operations: qty changes, auto shopping suggestions, restocking.
 import { db, uid } from '../db/db.js'
+import { repairShoppingName } from '../db/shoppingRepair.js'
 import { matchIcon } from '../data/iconMatcher.js'
 import { todayStr } from '../utils/freshness.js'
 
@@ -24,14 +25,17 @@ export async function ensureShoppingEntry({ catalogId, name, qty = 1, unit = 'pc
       return existing
     }
   }
+  // norm() is null-safe: a legacy row with a missing/non-string name (planted
+  // by an old bundle or a malformed gist/backup import) must never crash the
+  // dedupe scan and make every add fail silently.
   const byName = await db.shopping
-    .filter((s) => !s.checked && s.name.toLowerCase() === String(name).toLowerCase())
+    .filter((s) => !s.checked && norm(s.name) === norm(name))
     .first()
   if (byName) return byName
   const entry = {
     id: uid(),
     catalogId: catalogId || null,
-    name: String(name || 'Item'),
+    name: String(name || '').trim() || 'Item',
     qty,
     unit,
     iconId: iconId || matchIcon(name, category) || 'box',
@@ -118,6 +122,9 @@ export async function restockPurchased() {
   await db.transaction('rw', [db.items, db.shopping, db.tombstones, db.catalog], async () => {
     for (const s of checked) {
       let cat = s.catalogId ? await db.catalog.get(s.catalogId) : null
+      // Heal legacy nameless rows before copying them into items — otherwise
+      // the corruption propagates and breaks the inventory search filter.
+      repairShoppingName(s, cat ? [cat] : [])
       const zoneId = cat?.zone || s.zoneId || 'pantry'
       const iconId = cat?.iconId || s.iconId || matchIcon(s.name, cat?.category) || 'box'
       const unit = cat?.unit || s.unit || 'pcs'

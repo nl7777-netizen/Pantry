@@ -2,6 +2,7 @@
 // Merge strategy: timestamp-based per record (newer `updatedAt` wins),
 // with tombstones so deletions propagate.
 import { db, pruneTombstones, sanitizeZoneState } from '../../db/db.js'
+import { repairShoppingNames } from '../../db/shoppingRepair.js'
 
 const FILE_NAME = 'pantry-sync.json'
 const API = 'https://api.github.com'
@@ -131,6 +132,11 @@ export async function syncNow(settings, onStep = () => {}) {
   // drop leftovers and tombstone them so the deletion propagates to other
   // devices instead of resurrecting removed zones on every sync.
   sanitizeZoneState(merged.data)
+
+  // Heal shopping rows with missing/invalid names before they land on this
+  // device (or travel back into the gist): one nameless row makes every
+  // shopping-list add on every device fail silently — see shoppingRepair.js.
+  repairShoppingNames(merged.data.shopping, merged.data.catalog)
 
   // Keep the gist payload bounded: only push tombstones inside the local prune
   // window (30 days, matching db.pruneTombstones). Rows deleted longer ago are
