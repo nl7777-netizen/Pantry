@@ -17,9 +17,17 @@ const TIME_OPTIONS = [
 ]
 
 export default function AssistantPage() {
-  const toast = useToast()
   const items = useLiveQuery(() => db.items.toArray(), []) || []
   const settings = useLiveQuery(() => getSettings(), [])
+  // Settings arrive async (IndexedDB) — don't render the form until they do.
+  // Otherwise the useState initializers run before the saved preferences
+  // exist, and "Generate" would overwrite them with empty defaults.
+  if (!settings) return <p className="text-sm text-ink/40 py-6 text-center">Loading…</p>
+  return <AssistantForm settings={settings} items={items} />
+}
+
+function AssistantForm({ settings, items }) {
+  const toast = useToast()
   const [dietary, setDietary] = useState(settings?.assistant?.dietary || '')
   const [maxTime, setMaxTime] = useState(settings?.assistant?.maxTime || 0)
   const [request, setRequest] = useState('')
