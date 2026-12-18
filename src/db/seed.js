@@ -1,11 +1,11 @@
-﻿import { db, DEFAULT_ZONES, uid, setSettings, getSettings } from './db.js'
+import { db, DEFAULT_ZONES, uid, setSettings, getSettings } from './db.js'
 import { todayStr } from '../utils/freshness.js'
 import { matchIcon } from '../data/iconMatcher.js'
 
 /**
  * First-launch demo data so the app feels alive immediately.
  * Runs at most once per device: the `seeded` settings flag (not "has items")
- * is the gate, so a user who cleared the demo data never gets it back â€”
+ * is the gate, so a user who cleared the demo data never gets it back —
  * re-seeding would resurrect intentionally deleted rows and duplicate the
  * demo catalog by barcode on every restart.
  */
@@ -92,7 +92,7 @@ export async function seedIfEmpty() {
   })
 
   const items = [
-    item(catalog[0], 1, 'fridge', 5), // milk â€” amber
+    item(catalog[0], 1, 'fridge', 5), // milk — amber
     item(catalog[1], 1, 'fridge', 18),
     item(catalog[2], 1, 'fridge', 2, { notes: 'Buy for Sunday roast' }), // amber
     item(catalog[3], 1, 'fridge', 3), // amber
@@ -111,8 +111,8 @@ export async function seedIfEmpty() {
     item(catalog[16], 1, 'pantry', 300), // rice noodles
     item(catalog[17], 1, 'pantry', 300), // jasmine rice
     item(catalog[18], 1, 'pantry', 300), // shiitake mushrooms
-    item(catalog[19], 6, 'pantry', 4), // bananas â€” amber
-    item(catalog[20], 4, 'pantry', -2, { notes: 'Check the date' }), // tomatoes â€” expired, red
+    item(catalog[19], 6, 'pantry', 4), // bananas — amber
+    item(catalog[20], 4, 'pantry', -2, { notes: 'Check the date' }), // tomatoes — expired, red
   ]
   await db.items.bulkPut(items)
 
@@ -122,11 +122,11 @@ export async function seedIfEmpty() {
     { id: uid(), name: 'Lemons', qty: 3, unit: 'pcs', iconId: 'lemon', tint: '', zoneId: 'pantry', catalogId: null, checked: false, auto: false, createdAt: Date.now() },
   ])
 
-  // merge, don't overwrite â€” a raw put() would wipe existing AI/sync settings
+  // merge, don't overwrite — a raw put() would wipe existing AI/sync settings
   await setSettings({ seeded: true })
 }
 
-/** Remove all data from Settings ("Clear demo data" â€” the dialog clears everything). */
+/** Remove all data from Settings ("Clear demo data" — the dialog clears everything). */
 export async function clearDemoData() {
   await db.transaction('rw', [db.items, db.catalog, db.shopping, db.tombstones], async () => {
     // Tombstone every row we remove so Gist sync propagates the clear instead
