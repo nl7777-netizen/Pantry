@@ -3,6 +3,7 @@
 // with tombstones so deletions propagate.
 import { db, pruneTombstones, sanitizeZoneState } from '../../db/db.js'
 import { repairShoppingNames } from '../../db/shoppingRepair.js'
+import { serializeThumbRows, reviveThumbRows } from '../image.js'
 
 const FILE_NAME = 'pantry-sync.json'
 const API = 'https://api.github.com'
@@ -106,8 +107,8 @@ function normalizeGistId(raw) {
   return s
 }
 
-function gatherLocal() {
-  return Promise.all([
+async function gatherLocal() {
+  const [zones, shelves, catalog, items, shopping, receipts, tombstones] = await Promise.all([
     db.zones.toArray(),
     db.shelves.toArray(),
     db.catalog.toArray(),
@@ -115,17 +116,23 @@ function gatherLocal() {
     db.shopping.toArray(),
     db.receipts.toArray(),
     db.tombstones.toArray(),
-  ]).then(([zones, shelves, catalog, items, shopping, receipts, tombstones]) => ({
+  ])
+  return {
     v: 1,
     app: 'pantry',
     at: Date.now(),
+    // Thumbs are Blobs locally; JSON.stringify would flatten them to `{}`.
+    // Upload data URLs instead (rehydrated on the way back down).
     // receipt photos are kept local-only to keep the gist payload small
     data: {
-      zones, shelves, catalog, items, shopping,
+      zones, shelves,
+      catalog: await serializeThumbRows(catalog),
+      items: await serializeThumbRows(items),
+      shopping,
       receipts: receipts.map(({ image, ...r }) => r),
       tombstones,
     },
-  }))
+  }
 }
 
 function mergeCollections(local, remote, coll) {
@@ -294,8 +301,12 @@ export async function syncNow(settings, onStep = () => {}) {
   // Apply merged state locally.
   await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.receipts, db.tombstones], async () => {
     for (const coll of ['zones', 'shelves', 'catalog', 'items', 'shopping']) {
+      // Rehydrate thumbs (data URLs in the gist → Blobs for IndexedDB);
+      // anything malformed becomes null so the UI falls back to the icon.
+      const rows =
+        coll === 'catalog' || coll === 'items' ? reviveThumbRows(merged.data[coll]) : merged.data[coll]
       await db[coll].clear()
-      await db[coll].bulkPut(merged.data[coll])
+      await db[coll].bulkPut(rows)
     }
     // Receipt photos live only on the device that captured them: gatherLocal()
     // strips `image` to keep the gist payload small, and remote receipts never

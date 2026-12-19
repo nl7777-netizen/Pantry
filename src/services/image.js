@@ -83,5 +83,52 @@ export async function makeThumb(src, size = 256) {
 }
 
 export function blobUrl(blob) {
-  return blob ? URL.createObjectURL(blob) : null
+  // Defensive: thumbs that survived a JSON round-trip (old backup files /
+  // gists from before thumbs were serialised as data URLs) come back as a
+  // plain `{}` — `URL.createObjectURL({})` throws a TypeError, which used to
+  // white-screen the whole app (there was no error boundary).
+  return blob instanceof Blob ? URL.createObjectURL(blob) : null
+}
+
+/** data URL → Blob: rehydrate thumbs read back from JSON (backup / gist). */
+export function dataUrlToBlob(dataUrl) {
+  const comma = dataUrl.indexOf(',')
+  const meta = dataUrl.slice(5, comma) // between "data:" and the payload
+  const mime = meta.split(';')[0] || 'image/jpeg'
+  const payload = dataUrl.slice(comma + 1)
+  const bytes = /;base64$/.test(meta)
+    ? Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))
+    : new TextEncoder().encode(decodeURIComponent(payload))
+  return new Blob([bytes], { type: mime })
+}
+
+/**
+ * JSON-safe form of a stored thumb. IndexedDB holds Blobs, but JSON.stringify
+ * flattens a Blob to `{}` — so backup files and gist payloads carry data URLs
+ * instead. Anything that is neither a Blob nor a string (e.g. a legacy `{}`
+ * poison row) becomes null and the UI falls back to the icon.
+ */
+export async function serializeThumb(thumb) {
+  if (thumb instanceof Blob) return fileToDataUrl(thumb)
+  if (typeof thumb === 'string') return thumb
+  return null
+}
+
+/** Inverse of serializeThumb: data URL → Blob, poison → null. */
+export function reviveThumb(thumb) {
+  if (typeof thumb === 'string' && thumb.startsWith('data:image')) return dataUrlToBlob(thumb)
+  if (thumb instanceof Blob) return thumb
+  return null
+}
+
+/** Convert every row's `thumb` field to its JSON-safe form. */
+export async function serializeThumbRows(rows) {
+  return Promise.all(
+    (rows || []).map(async (r) => (r.thumb ? { ...r, thumb: await serializeThumb(r.thumb) } : r))
+  )
+}
+
+/** Rehydrate every row's `thumb` field read back from JSON. */
+export function reviveThumbRows(rows) {
+  return (rows || []).map((r) => (r.thumb !== undefined ? { ...r, thumb: reviveThumb(r.thumb) } : r))
 }

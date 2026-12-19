@@ -1,6 +1,7 @@
 // Manual JSON backup / restore (instant, 100% local, no account needed).
 import { db, pruneTombstones, getSettings, setSettings, sanitizeZoneState } from '../../db/db.js'
 import { repairShoppingNames } from '../../db/shoppingRepair.js'
+import { serializeThumbRows, reviveThumbRows } from '../image.js'
 
 export async function buildExport() {
   const [zones, shelves, catalog, items, shopping, receipts, tombstones] = await Promise.all([
@@ -17,7 +18,17 @@ export async function buildExport() {
     v: 1,
     app: 'pantry',
     at: Date.now(),
-    data: { zones, shelves, catalog, items, shopping, receipts, tombstones },
+    // Thumbs are Blobs in IndexedDB but JSON.stringify flattens them to `{}`:
+    // serialise them to data URLs so a restored backup keeps its photos.
+    data: {
+      zones,
+      shelves,
+      catalog: await serializeThumbRows(catalog),
+      items: await serializeThumbRows(items),
+      shopping,
+      receipts,
+      tombstones,
+    },
     settings,
   }
 }
@@ -56,6 +67,11 @@ export async function importBackup(file, { merge = true } = {}) {
   sanitizeZoneState(d)
   // Same invariant as Gist sync: no nameless shopping rows enter the DB.
   repairShoppingNames(d.shopping, d.catalog || [])
+  // Thumbs arrive as data URLs (or `{}` poison from pre-fix exports):
+  // rehydrate to Blobs for IndexedDB; anything malformed becomes null and the
+  // UI falls back to the item icon.
+  d.items = reviveThumbRows(d.items)
+  d.catalog = reviveThumbRows(d.catalog)
 
   await db.transaction('rw', [db.zones, db.shelves, db.catalog, db.items, db.shopping, db.receipts, db.tombstones], async () => {
     if (!merge) {

@@ -11,6 +11,7 @@ import { todayStr, addDays, fmtDate } from '../utils/freshness.js'
 import { UNITS, unitLabel } from '../utils/units.js'
 import { rankCatalog } from '../utils/quickPick.js'
 import { deleteItem, undoDeleteItem } from '../services/inventory.js'
+import { blobUrl } from '../services/image.js'
 import { useToast } from './Toast.jsx'
 
 const norm = (s) => String(s || '').toLowerCase().trim()
@@ -88,7 +89,10 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
   const [thumbPreview, setThumbPreview] = useState(null)
   useEffect(() => {
     if (!form.thumb) return setThumbPreview(null)
-    const u = URL.createObjectURL(form.thumb)
+    // blobUrl() returns null for non-Blob thumbs (e.g. `{}` poison from an
+    // old backup/gist) instead of throwing — the picker then shows the icon.
+    const u = blobUrl(form.thumb)
+    if (!u) return setThumbPreview(null)
     setThumbPreview(u)
     return () => URL.revokeObjectURL(u)
   }, [form.thumb])
@@ -140,6 +144,9 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
     if (!form.name.trim()) return toast('Name is required')
     const rec = {
       ...form,
+      // Only real Blobs are storable: a corrupt `{}` thumb (old backup/gist)
+      // is dropped here so it can't be re-propagated to catalog or sync.
+      thumb: form.thumb instanceof Blob ? form.thumb : null,
       shelfId: null, // shelves removed in the 3-zone simplification
       qty: Math.max(0, Number(form.qty) || 0),
       lowStock: Math.max(0, Number(form.lowStock) || 0),
