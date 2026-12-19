@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { FoodIcon } from '../data/icons.jsx'
-import { freshness, FRESHNESS_STYLE, fmtDate } from '../utils/freshness.js'
+import { freshness, FRESHNESS_STYLE, fmtDateShort } from '../utils/freshness.js'
 import { fmtQty } from '../utils/units.js'
 import { changeQty, deleteItem, undoDeleteItem } from '../services/inventory.js'
 import { blobUrl } from '../services/image.js'
@@ -182,7 +182,7 @@ export function ItemRow({ item, zones = {}, onEdit, onDelete }) {
         <button onClick={() => onEdit?.(live)} className="text-left w-full">
           <p className="font-semibold text-sm truncate">{live.name}</p>
           <p className="text-[11px] text-ink/45 truncate">
-            {zone?.name || '—'} · {live.expiryDate ? `due ${fmtDate(live.expiryDate)}` : 'no date'}
+            {zone?.name || '—'} · {live.expiryDate ? `due ${fmtDateShort(live.expiryDate)}` : 'no date'}
             {live.price != null && live.price > 0 && <span className="text-ink/60 font-semibold"> · ${live.price}</span>}
           </p>
         </button>

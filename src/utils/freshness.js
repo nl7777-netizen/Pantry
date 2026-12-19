@@ -53,3 +53,12 @@ export function fmtDate(dateStr) {
   if (Number.isNaN(d.getTime())) return '—'
   return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+/** Compact date for dense rows: "29 Dec", with the year only when it differs. */
+export function fmtDateShort(dateStr, now = new Date()) {
+  if (!dateStr) return '—'
+  const d = new Date(`${dateStr}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return '—'
+  const base = d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
+  return d.getFullYear() === now.getFullYear() ? base : `${base} ${d.getFullYear()}`
+}
