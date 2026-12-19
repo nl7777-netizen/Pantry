@@ -76,13 +76,6 @@ const clickText = (text) => safeEv(`(() => {
   if (el) { el.click(); return true }
   return false
 })()`)
-// exact-text click (zone chips read "All (16)", status chip is just "All")
-const clickExact = (text) => safeEv(`(() => {
-  const els = [...document.querySelectorAll('button')];
-  const el = els.find((e) => e.textContent.trim() === ${JSON.stringify(text)});
-  if (el) { el.click(); return true }
-  return false
-})()`)
 const setInput = (selector, value) => safeEv(`(() => {
   const el = document.querySelector(${JSON.stringify(selector)});
   if (!el) return false
@@ -229,10 +222,12 @@ text = await bodyText()
 // Oat Milk has qty 2 → must be hidden by the "Out" filter; no seed item has qty 0
 pass('filter: "Out" chip hides in-stock items', oatBefore && !text.includes('Oat Milk'), `before=${oatBefore} after=${text.includes('Oat Milk')}`)
 pass('filter: empty state shown', text.includes('Nothing here yet'))
-await clickExact('All')
+// status chips are toggle-style (no "All" chip since ef410e4): clicking the
+// active chip again clears the filter
+await clickText('Out')
 await sleep(700)
 text = await bodyText()
-pass('filter: "All" chip restores items', text.includes('Oat Milk'))
+pass('filter: toggling "Out" off restores items', text.includes('Oat Milk'))
 // Expiring filter: seed Tomatoes are expired (-2 days), Basmati Rice is 300 days out
 await clickText('Expiring')
 await sleep(700)
