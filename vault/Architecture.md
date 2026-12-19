@@ -5,7 +5,7 @@ Dexie (IndexedDB) — fully offline-first; demo data seeds on first run.
 
 ## Data model (`src/db/db.js`)
 
-- DB `PantryDB`, schema version 3.
+- DB `PantryDB`, schema version 5.
 - `items` — stock items (qty stored in metric, 2-dp rounding via `roundQty`).
 - `catalog` — known products (barcode index, name/brand, shelf life, icon).
 - `zones` — fixed storage layout: **Fridge, Freezer, Pantry** (v3 removed
@@ -25,17 +25,38 @@ cleared (item `shelfId` nulled + tombstoned), non-canonical zones are deleted
 and tombstoned, and `settings.view` is dropped. Fresh installs simply seed the
 three canonical zones.
 
+### v4 migration — zone invariant (2026-12-18)
+
+v3 only cleaned zones on the device it ran on; a later Gist sync or backup
+import could resurrect old zone rows (remote-only ids had no local tombstone
+to block them). The three-zone rule is now enforced on every write path by
+`sanitizeZoneState()` (sync merge + import). The v4 migration clears any
+leftovers already sitting on disk and tombstones them.
+
+### v5 migration — shopping name repair (2026-12-19)
+
+A shopping row with a missing/non-string `name` used to make every add fail
+silently (the dedupe filter called `.toLowerCase()` on it) and could crash
+the shopping page render. Read/write paths are now defensive
+(`shoppingRepair.js`); the migration heals rows already on disk: real name
+recovered from the catalog when the row has a `catalogId`, else the visible
+`Item` placeholder. Nothing is deleted.
+
 ## Navigation
 
 - **Stock is the home screen** (`/#` renders `Inventory`; `/#/inventory` kept
-  as an alias). Single icon grid — the list/board views and the view toggle
-  were removed in the 2026-12-18 simplification.
-- Bottom nav: **Stock / Shopping / Cook** (3 tabs). Settings lives behind a
-  gear icon in the header (desktop + mobile).
-- Routes: `/` (Stock), `/shopping`, `/cook`, `/settings`, `/inventory`
-  (alias), `/catalog` (orphaned, kept for old links).
+  as an alias). Icon grid by default; the list/board views were removed in
+  the 2026-12-18 simplification, then a tiles/list toggle was restored
+  (2026-12-19, `f90e524`) and persisted via `settings.view`.
+- Bottom nav: **Stock / Shopping / Cook** (3 tabs). The Cook tab routes to
+  `/assistant` (recipe & meal assistant) — there is no `/cook` route.
+  Settings lives behind a gear icon in the header (desktop + mobile).
+- Routes: `/` (Stock), `/shopping`, `/assistant` (Cook tab), `/settings`,
+  `/inventory` (alias), `/catalog` (orphaned, kept for old links). Unknown
+  paths hit the catch-all and redirect to Stock.
 - Stock page extras: one-tap "N items expiring soon or expired" banner,
-  zone chips (All/Fridge/Freezer/Pantry), status chips (All/Expiring/Low/Out),
+  zone chips (All/Fridge/Freezer/Pantry), toggle-style status chips
+  (Expiring/Low/Out — tap again to clear; there is no "All" status chip),
   sort select. Settings tabs: AI & Connection, Sync & Backup, Preferences,
   Data (the Zones tab is gone). The Data tab hosts the destructive ops:
   clear demo data, **Clear pantry & shopping list** (tombstoned items +
@@ -60,7 +81,12 @@ three canonical zones.
   [[Local LLM & LAN]]).
 - **Sync/backup**: Gist sync (`src/services/sync/gist.js`, receipts shipped
   without images to keep payloads small) and JSON export/import
-  (`src/services/sync/backup.js`).
+  (`src/services/sync/backup.js`). IndexedDB stores product/catalog thumbs
+  as Blobs, but `JSON.stringify` flattens a Blob to `{}` — so both paths
+  serialize thumbs to data URLs on the way out and rehydrate them back to
+  Blobs on the way in (fixed 2026-12-19; before that, imports and sync
+  write-backs white-screened the app). Legacy `{}` rows revive as `null`
+  (icon fallback); their bytes are unrecoverable either way.
 
 ## LAN server (`scripts/lan-server.mjs`, `npm run lan`)
 
@@ -82,6 +108,10 @@ needed); the pre-existing firewall rule for `pi-node\current\node.exe`
 - Units: stored metric; imperial display is a conversion only
   (`src/utils/units.js`, `useUnits` hook, `fmtQty(qty, unit, mode)`).
 - Modals: stack-based (`Modal.jsx`) — Escape closes only the topmost.
+- Crash safety: a top-level `ErrorBoundary` (`src/components/ErrorBoundary.jsx`)
+  wraps the app in `main.jsx` — any render/effect crash shows a recovery
+  screen instead of a white screen. `blobUrl()` returns `null` for non-Blobs
+  instead of throwing.
 - UI classes: `btn`, `btn-primary`, `btn-soft`, `btn-danger`, `card`,
   `field`, `chip`/`chip-on`/`chip-off`; palette `terra-*`, `cream`, `ink`.
 - Dexie: only query on indexed keys; use `.modify()` sweeps for

@@ -88,8 +88,8 @@ Use the documented CDP harness (Chrome at
 
 ```sh
 npm run preview -- --port 4173 --strictPort   # background
-node scripts/verify-dom.mjs "http://localhost:4173/#/" "http://localhost:4173/#/shopping" "http://localhost:4173/#/cook" "http://localhost:4173/#/settings" "http://localhost:4173/#/inventory" "http://localhost:4173/#/catalog"
-node scripts/verify-interactions.mjs          # 17 interaction tests; exit 0 = pass
+node scripts/verify-dom.mjs "http://localhost:4173/#/" "http://localhost:4173/#/shopping" "http://localhost:4173/#/assistant" "http://localhost:4173/#/settings" "http://localhost:4173/#/inventory" "http://localhost:4173/#/catalog"
+node scripts/verify-interactions.mjs          # 28 interaction tests; exit 0 = pass
 ```
 
 Then add targeted probes beyond the suite:
