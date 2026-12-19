@@ -3,7 +3,57 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — UI review round 2: 11 approved polish items shipped
+## 2026-12-19 (latest) — Full debug audit (round 2): P1 found — photo thumbs don't survive backup/sync
+
+Read-only audit per `vault/Audit Debug Prompt.md`: fresh build, all five harness
+scripts, live deploy bundle, CI history, LAN server, `npm audit`, plus two
+parallel static audits of `src/` and `vault/`. **No source changes and no
+commits this session** (audit protocol forbids them); the only file touched is
+this changelog. Committing this entry is left to the user, because the
+standing ship-live rule conflicts with the audit's read-only constraint.
+
+Headline finding (P1, reported not fixed):
+
+- **Blob thumbnails survive IndexedDB but not JSON.** `makeThumb()` stores a
+  Blob (`src/services/image.js:76-83`). `buildExport`/`downloadBackup` and the
+  Gist `gatherLocal`/`syncNow` path all `JSON.stringify` those rows, so every
+  thumb leaves as `"thumb": {}` (`src/services/sync/backup.js:16-27`,
+  `src/services/sync/gist.js:254,278`) — and `syncNow` writes the
+  round-tripped rows straight back into the local DB
+  (`gist.js:295-310`). `Items.jsx:42-43` / `ItemForm.jsx:90-91` then call
+  `URL.createObjectURL({})`, which throws; there is no error boundary anywhere
+  in `src/`, so the whole app white-screens. A device that edits such a row
+  syncs `{}` back and overwrites healthy devices' photos (last-write-wins,
+  `gist.js:148-150`). Receipt photos are safe (data-URL strings). Proposed
+  fix, pending authorization: `instanceof Blob` guard in `blobUrl` + top-level
+  error boundary; export Blob→dataURL / import dataURL→Blob; v6 migration
+  nulling non-Blob thumbs.
+
+Harness status: `verify-interactions` is **27/28, exit 1** — a stale test, not
+an app regression: `scripts/verify-interactions.mjs:235` clicks a status chip
+labelled exactly "All", which `ef410e4` removed (chips are toggle-style now;
+the zone chip renders "All (21)"). The UI-review round that shipped `ef410e4`
+verified with `.dsh-debug/review/` scripts only and never re-ran the full
+suite — a process gap worth closing. Everything else green: build ✓,
+verify-dom 6/6 routes ✓, verify-wipe 13/13 ✓, verify-sync-errors 6/6 ✓,
+unit-shopping-repair ✓, live bundle fresh (`index-2LgpatVS.js`, all recent
+markers present), CI green, LAN server current.
+
+Also reported (full detail in the session report): dead `/cook` route (the
+catch-all silently renders Inventory; nav "Cook" actually links `/assistant`);
+unvalidated AI `url` rendered as `href` (javascript: XSS vector,
+`identify.js:111` → `SnapFlow.jsx:358`); four leftover `window.confirm`
+dialogs (CatalogPage/SettingsPage) amid the toast-undo pattern; backup export
+ships secrets (Gemini key, Gist token) while import strips them; nameless-item
+crash in Inventory search/sort (`Inventory.jsx:71,75`); non-aborting fetch
+timeouts; duplicated unit list; stale vault docs (`Architecture.md` claims
+schema v3 — code is v5 — and a removed view toggle that `f90e524` restored;
+`Verification.md` says "17 interaction tests" — the suite has 28);
+react-router high advisory (client-only HashRouter, low real exposure). One
+subagent finding was refuted on direct verification: catalog delete *is*
+tombstoned (`CatalogPage.jsx:87`).
+
+## 2026-12-19 — UI review round 2: 11 approved polish items shipped
 
 Headless-Chrome review session (puppeteer-core scripts in `.dsh-debug/review/`,
 never the user's Edge). All 11 suggestions implemented, verified in-browser
