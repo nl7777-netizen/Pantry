@@ -8,26 +8,43 @@ const FILE_NAME = 'pantry-sync.json'
 const API = 'https://api.github.com'
 
 async function gh(url, opts = {}, token) {
-  const res = await fetch(url, {
-    ...opts,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'Content-Type': 'application/json',
-      ...(opts.headers || {}),
-    },
-  })
-  if (!res.ok) {
-    let detail = ''
-    try {
-      const j = await res.json()
-      detail = j.message || ''
-    } catch {
-      /* ignore */
+  // Hard deadline over the WHOLE request (headers and body): without it a
+  // blackholed connection — firewall, captive portal, stalled proxy — hangs
+  // the sync forever and the button sticks on "Syncing (…)…" (the reported
+  // settings bug). AbortController kills the underlying fetch; a bare
+  // Promise.race timeout would only stop waiting while the request lingers.
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 25000)
+  try {
+    const res = await fetch(url, {
+      ...opts,
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        ...(opts.headers || {}),
+      },
+    })
+    if (!res.ok) {
+      let detail = ''
+      try {
+        const j = await res.json()
+        detail = j.message || ''
+      } catch {
+        /* ignore */
+      }
+      throw new Error(`GitHub ${res.status}${detail ? `: ${detail}` : ''}`)
     }
-    throw new Error(`GitHub ${res.status}${detail ? `: ${detail}` : ''}`)
+    return await res.json()
+  } catch (e) {
+    if (ctrl.signal.aborted) {
+      throw new Error('GitHub did not respond within 25s — check the connection and try again')
+    }
+    throw e
+  } finally {
+    clearTimeout(timer)
   }
-  return res.json()
 }
 
 function gatherLocal() {

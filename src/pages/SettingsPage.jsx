@@ -114,17 +114,28 @@ function AiHubForm({ s }) {
   const runTestLm = async () => {
     setTestingLm(true)
     setLmTest(null)
-    const res = await testLm(lm)
-    setLmTest(res)
-    setTestingLm(false)
+    try {
+      setLmTest(await testLm(lm))
+    } catch (e) {
+      // testLm resolves {ok:false} on failure; this guard keeps the button
+      // from sticking on the spinner if that contract ever changes.
+      setLmTest({ ok: false, provider: 'lm', error: e?.message || 'Test failed' })
+    } finally {
+      setTestingLm(false)
+    }
   }
 
   const runTestGm = async () => {
     setTestingGm(true)
     setGmTest(null)
-    const res = await testGemini(gemini)
-    setGmTest(res)
-    setTestingGm(false)
+    try {
+      setGmTest(await testGemini(gemini))
+    } catch (e) {
+      // Same guard as runTestLm: the spinner must always clear.
+      setGmTest({ ok: false, provider: 'gemini', error: e?.message || 'Test failed' })
+    } finally {
+      setTestingGm(false)
+    }
   }
 
   return (
