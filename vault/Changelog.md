@@ -3,7 +3,27 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Gist sync 404 fixed: real guidance for bad GitHub tokens
+## 2026-12-19 (latest) — Gist sync works with any number of devices (was labelled "2 devices")
+
+User asked whether the household Gist sync could be "upped to 3 devices". It
+already could — there is no device cap in the code. The merge
+(`mergeCollections` in `gist.js`) is per-record last-write-wins with deletion
+tombstones against a single shared private gist, so every device holding the
+same token + Gist ID syncs to it and it scales to any count. The "(free,
+2 devices)" header label and the "device A / device B" setup text were just
+copy written for a two-person household.
+
+Copy-only change (no logic touched), shipped live as `index-B1sI1G8F.js`
+(commit `011df56`): header now reads "(free, any number of devices)", the
+Gist ID hint says "paste here on each additional device", and the setup
+instructions say "every additional device — 3rd, 4th, as many as you like".
+
+Caveats worth knowing (pre-existing, unrelated to device count): receipt
+photos stay local-only and don't sync; and if two devices push at the same
+moment the later push wins for conflicting records (inherent to LWW — rare
+with manual sync).
+
+## 2026-12-19 — Gist sync 404 fixed: real guidance for bad GitHub tokens
 
 Reported bug — "Sync failed: GitHub 404: Not Found" with no idea what to
 do. Root cause: GitHub answers every gist endpoint with **404** (not 403)
