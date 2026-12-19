@@ -1,14 +1,20 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Check, ShoppingCart, Trash2, Sparkles, PackageCheck, Receipt, PackagePlus, Camera, Eraser } from 'lucide-react'
+import { Plus, Check, ShoppingCart, Trash2, Sparkles, PackageCheck, Receipt, PackagePlus, Camera, Eraser, Link2 } from 'lucide-react'
 import { db, uid, getSettings } from '../db/db.js'
 import { FoodIcon } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
 import { restockPurchased, ensureShoppingEntry, addReceiptLinesToStock, addReceiptLinesToShopping } from '../services/inventory.js'
 import { fmtQty } from '../utils/units.js'
+import { rankCatalog } from '../utils/quickPick.js'
 import { useToast } from '../components/Toast.jsx'
 import { useUnitsMode } from '../hooks/useUnits.js'
 import ReceiptFlow from '../components/ReceiptFlow.jsx'
+
+// Units the shopping row's select offers (a display-ordered subset of the app's
+// UNIT_IDS). Also validates a picked catalog product's unit — a product whose
+// unit isn't offered here keeps the current selection.
+const SHOP_UNITS = ['pcs', 'pack', 'bottle', 'jar', 'can', 'bag', 'g', 'kg', 'mL', 'L']
 
 export default function ShoppingList() {
   const toast = useToast()
@@ -23,6 +29,21 @@ export default function ShoppingList() {
   const [qty, setQty] = useState(1)
   const [unit, setUnit] = useState('pcs')
   const [showReceipt, setShowReceipt] = useState(false)
+  // Catalog quick-pick state for the add input (mirrors the pantry add form):
+  // the highlighted row, whether suggestions are dismissed (Esc / blur / after
+  // a pick), and the catalog product a picked suggestion links the entry to.
+  const [catActive, setCatActive] = useState(-1)
+  const [dismissed, setDismissed] = useState(false)
+  const [linked, setLinked] = useState(null)
+
+  // Ranked catalog predictions for the typed text — the same matcher the
+  // pantry add form uses (exact → prefix → contains → brand/barcode → close
+  // spelling), so "milnk" surfaces the right milk product here too.
+  const trimName = name.trim()
+  const suggestOpen = trimName.length >= 2 && !dismissed
+  const matches = useMemo(() => (suggestOpen ? rankCatalog(catalog, trimName) : []), [catalog, trimName, suggestOpen])
+  // Top match preselected (like the pantry form); -1 when nothing is suggested.
+  const activeIdx = matches.length ? (catActive >= 0 && catActive < matches.length ? catActive : 0) : -1
 
   const unchecked = shopping.filter((s) => !s.checked)
   const checked = shopping.filter((s) => s.checked)
@@ -57,19 +78,75 @@ export default function ShoppingList() {
     if (!name.trim()) return
     try {
       const entry = await ensureShoppingEntry({
+        catalogId: linked?.catalogId || null,
         name: name.trim(),
         qty: Number(qty) > 0 ? Number(qty) : 1,
         unit,
-        iconId: matchIcon(name) || 'box',
+        iconId: linked?.iconId || matchIcon(name) || 'box',
+        tint: linked?.tint || '',
+        zoneId: linked?.zoneId || undefined,
         auto: false,
       })
       toast(`${entry.name} added to list`)
       setName('')
       setQty(1)
+      setLinked(null)
+      setDismissed(false)
+      setCatActive(-1)
     } catch (e) {
       // Never fail silently — an add that didn't happen must be visible.
       toast(`Could not add “${name.trim()}”: ${e?.message || e}`)
     }
+  }
+
+  // Typing re-opens the predictions and drops any stale product link.
+  const onNameChange = (e) => {
+    setName(e.target.value)
+    setDismissed(false)
+    setCatActive(-1)
+    setLinked(null)
+  }
+
+  // Fill the row from a catalog product and remember the link, so the entry
+  // keeps the product's icon, tint, unit and storage zone when added.
+  const pickCatalog = (c) => {
+    setName(c.name)
+    if (SHOP_UNITS.includes(c.unit)) setUnit(c.unit)
+    setLinked({
+      catalogId: c.id,
+      iconId: c.iconId || matchIcon(c.name) || 'box',
+      tint: c.tint || '',
+      zoneId: zones.some((z) => z.id === c.zone) ? c.zone : null,
+      hint: [c.brand, c.store].filter(Boolean).join(' · '),
+    })
+    setDismissed(true) // keep the panel closed while the picked name sits in the field
+    setCatActive(-1)
+  }
+
+  const onNameKeyDown = (e) => {
+    if (e.key === 'Escape' && suggestOpen) {
+      setDismissed(true)
+      setCatActive(-1)
+      return
+    }
+    if (suggestOpen && matches.length) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setCatActive((activeIdx + 1) % matches.length)
+        return
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setCatActive((activeIdx - 1 + matches.length) % matches.length)
+        return
+      }
+      if (e.key === 'Enter' && activeIdx >= 0) {
+        e.preventDefault()
+        pickCatalog(matches[activeIdx])
+        return
+      }
+    }
+    if (e.key === 'Enter') add()
   }
 
   const toggle = async (s) => {
@@ -184,24 +261,75 @@ export default function ShoppingList() {
         </div>
       </div>
 
-      {/* Manual add */}
-      <div className="card p-3 flex gap-2 items-center">
-        <input
-          className="field flex-1"
-          placeholder="Add to list… e.g. milk"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
-        />
-        <input type="number" min="0" step="any" className="field w-16 text-center" value={qty} onChange={(e) => setQty(e.target.value)} />
-        <select className="field w-24" value={unit} onChange={(e) => setUnit(e.target.value)}>
-          {['pcs', 'pack', 'bottle', 'jar', 'can', 'bag', 'g', 'kg', 'mL', 'L'].map((u) => (
-            <option key={u}>{u}</option>
-          ))}
-        </select>
-        <button className="btn-soft px-3" onClick={add} aria-label="Add">
-          <Plus size={16} />
-        </button>
+      {/* Manual add — typing predicts catalog products (the same quick-pick
+          the pantry add form uses); Enter picks the highlighted match, Enter
+          again (or +) adds it linked to that product. */}
+      <div className="card p-3">
+        <div className="flex gap-2 items-center">
+          <div className="relative flex-1">
+            <input
+              className="field"
+              placeholder="Add to list… e.g. milk"
+              value={name}
+              onChange={onNameChange}
+              onKeyDown={onNameKeyDown}
+              onBlur={() => {
+                setDismissed(true)
+                setCatActive(-1)
+              }}
+            />
+            {suggestOpen && matches.length > 0 && (
+              <div className="absolute left-0 right-0 top-full z-20 mt-1.5 overflow-hidden rounded-xl border border-creamdark bg-white shadow-card">
+                <div className="max-h-60 overflow-y-auto">
+                  {matches.map((c, i) => (
+                    <button
+                      type="button"
+                      key={c.id}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left border-b border-creamdark last:border-0 ${
+                        i === activeIdx ? 'bg-creamdark/60' : 'hover:bg-creamdark/40'
+                      }`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setCatActive(i)}
+                      onClick={() => pickCatalog(c)}
+                    >
+                      <FoodIcon iconId={c.iconId} tint={c.tint} size={30} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold truncate">{c.name}</span>
+                        <span className="block text-[11px] text-ink/45 truncate">
+                          {[c.brand, c.store].filter(Boolean).join(' · ') || '—'} · {c.packSize || c.unit}
+                        </span>
+                      </span>
+                      <Link2 size={14} className="text-ink/30 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+                <p className="border-t border-creamdark px-3 py-1.5 text-[10px] text-ink/35">
+                  ↑↓ browse · Enter picks the highlighted item · Esc dismisses
+                </p>
+              </div>
+            )}
+            {suggestOpen && !matches.length && (
+              <p className="absolute left-0 top-full z-20 mt-1.5 rounded-lg border border-creamdark bg-white px-2.5 py-1.5 text-[11px] text-ink/45 shadow-card">
+                No catalog match — it will be added as typed
+              </p>
+            )}
+          </div>
+          <input type="number" min="0" step="any" className="field w-16 text-center" value={qty} onChange={(e) => setQty(e.target.value)} />
+          <select className="field w-24" value={unit} onChange={(e) => setUnit(e.target.value)}>
+            {SHOP_UNITS.map((u) => (
+              <option key={u}>{u}</option>
+            ))}
+          </select>
+          <button className="btn-soft px-3" onClick={add} aria-label="Add">
+            <Plus size={16} />
+          </button>
+        </div>
+        {linked && (
+          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-ink/45">
+            <Link2 size={11} className="shrink-0" />
+            <span className="truncate">Linked to catalog{linked.hint ? ` · ${linked.hint}` : ''} — Enter or + adds it</span>
+          </p>
+        )}
       </div>
 
       {/* Suggested */}

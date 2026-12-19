@@ -397,6 +397,59 @@ text = await bodyText()
 pass('shopping: added item visible + success toast', text.includes('Ghost Proof Milk') && text.includes('added to list'))
 pass('shopping: no exceptions during corrupt-row add', exceptions.length === excBeforeCorrupt, exceptions.slice(excBeforeCorrupt).join(' | ').slice(0, 200))
 
+// ═══ TEST 9: shopping add-input quick-pick predicts + links catalog products ═══
+// Mirrors the pantry add form: typing ranks the catalog via rankCatalog, Enter
+// picks the highlighted match into the row (carrying unit/icon/zone + a
+// catalogId link), Enter again adds it. Typo "milnk" must surface the Milk
+// product; Escape dismisses the panel; typing re-opens it. Each setInput uses a
+// different value on purpose — React's input-value tracker suppresses onChange
+// when the value is set to what it already is.
+const excBeforeShopPick = exceptions.length
+await nav('/shopping')
+const typeShopName = (v) => setInput('input[placeholder^="Add to list"]', v)
+const shopKey = (key) => safeEv(`(() => {
+  const el = document.querySelector('input[placeholder^="Add to list"]')
+  if (!el) return false
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }))
+  return true
+})()`)
+await typeShopName('milnk')
+await sleep(600)
+text = await bodyText()
+pass('shop-pick: close spelling "milnk" predicts Full Cream Milk', text.includes('Full Cream Milk'),
+  text.includes('Full Cream Milk') ? 'typo tolerated' : 'no Milk row')
+await shopKey('Escape')
+await sleep(400)
+text = await bodyText()
+pass('shop-pick: Escape dismisses the suggestion panel', !text.includes('Full Cream Milk'), 'panel closed')
+await typeShopName('milk')
+await sleep(600)
+text = await bodyText()
+pass('shop-pick: typing re-opens the dismissed panel', text.includes('Full Cream Milk'))
+const shopPickEnter = await shopKey('Enter')
+await sleep(500)
+const shopPickedName = await safeEv(`(() => {
+  const el = document.querySelector('input[placeholder^="Add to list"]')
+  return el ? el.value : null
+})()`)
+pass('shop-pick: Enter picks the highlighted match into the field', shopPickEnter && /Milk/i.test(shopPickedName || ''), `name="${shopPickedName}"`)
+const shopSelVal = await safeEv(`(() => {
+  const sel = document.querySelector('select')
+  return sel ? sel.value : null
+})()`)
+text = await bodyText()
+pass('shop-pick: linked-to-catalog hint shown', text.includes('Linked to catalog'))
+await shopKey('Enter') // adds the picked product, linked to its catalog row
+await sleep(800)
+const shopRows = await idb('shopping')
+const shopRow = shopRows.find((r) => r.name === shopPickedName)
+const shopCat = (await idb('catalog')).find((c) => c.name === shopPickedName)
+pass('shop-pick: row linked to catalog with product unit + icon',
+  Boolean(shopRow && shopCat && shopRow.catalogId === shopCat.id && shopRow.unit === shopCat.unit && shopRow.iconId),
+  shopRow ? `catalogId=${shopRow.catalogId} unit=${shopRow.unit}` : 'row not found')
+pass('shop-pick: unit select carried the product unit', Boolean(shopCat) && shopSelVal === shopCat.unit, `select="${shopSelVal}" vs catalog="${shopCat?.unit}"`)
+pass('shop-pick: no JS exceptions during the flow', exceptions.length === excBeforeShopPick, `${exceptions.length - excBeforeShopPick} new`)
+
 console.log('\n===== EXCEPTIONS =====')
 console.log(exceptions.slice(0, 10).join('\n') || '(none)')
 

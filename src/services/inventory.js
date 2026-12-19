@@ -8,7 +8,7 @@ import { roundQty } from '../utils/units.js'
 const norm = (s) => String(s || '').toLowerCase().trim()
 
 /** Add an item to the shopping list if not already present (by catalogId or name). */
-export async function ensureShoppingEntry({ catalogId, name, qty = 1, unit = 'pcs', iconId, category, zoneId, auto = false }) {
+export async function ensureShoppingEntry({ catalogId, name, qty = 1, unit = 'pcs', iconId, tint, category, zoneId, auto = false }) {
   if (catalogId) {
     const existing = await db.shopping.where('catalogId').equals(catalogId).first()
     if (existing) {
@@ -37,7 +37,7 @@ export async function ensureShoppingEntry({ catalogId, name, qty = 1, unit = 'pc
     qty: roundQty(qty),
     unit,
     iconId: iconId || matchIcon(name, category) || 'box',
-    tint: '',
+    tint: tint || '',
     category: category || null,
     zoneId: zoneId || 'pantry',
     checked: false,
