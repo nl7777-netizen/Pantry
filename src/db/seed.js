@@ -1,6 +1,50 @@
-import { db, DEFAULT_ZONES, uid, setSettings, getSettings } from './db.js'
+import { db, DEFAULT_ZONES, uid, setSettings, getSettings, sanitizeZoneState } from './db.js'
+import { repairShoppingNames } from './shoppingRepair.js'
 import { todayStr } from '../utils/freshness.js'
 import { matchIcon } from '../data/iconMatcher.js'
+import householdSeed from '../data/household-seed.json'
+
+/**
+ * The baked-in household pantry that ships with this build (see
+ * src/data/household-seed.json). Accepts either a backup-export wrapper
+ * ({ app:'pantry', data:{...} }) or a bare { zones, catalog, items, shopping }
+ * object. Returns the data object, or null when there is nothing to seed,
+ * in which case the app falls back to the demo data below.
+ */
+function householdData() {
+  const seed = householdSeed
+  const d = seed && seed.app === 'pantry' && seed.data ? seed.data : seed
+  if (!d || typeof d !== 'object') return null
+  const hasData = ['catalog', 'items', 'shopping'].some(
+    (k) => Array.isArray(d[k]) && d[k].length > 0
+  )
+  return hasData ? d : null
+}
+
+/**
+ * Seed the DB from the baked-in household pantry (first launch only). Returns
+ * true when household data was written. Enforces the same invariants as Gist
+ * sync and backup-restore (three-zone state, named shopping rows) so a stale
+ * or hand-edited seed can never reintroduce removed zones or nameless rows.
+ */
+async function loadHouseholdSeed() {
+  const d = householdData()
+  if (!d) return false
+  const data = { ...d }
+  sanitizeZoneState(data) // always yields the three canonical zones
+  repairShoppingNames(data.shopping, data.catalog || [])
+  await db.transaction('rw', [db.zones, db.catalog, db.items, db.shopping], async () => {
+    await db.zones.clear()
+    await db.catalog.clear()
+    await db.items.clear()
+    await db.shopping.clear()
+    await db.zones.bulkPut(data.zones)
+    if (Array.isArray(data.catalog) && data.catalog.length) await db.catalog.bulkPut(data.catalog)
+    if (Array.isArray(data.items) && data.items.length) await db.items.bulkPut(data.items)
+    if (Array.isArray(data.shopping) && data.shopping.length) await db.shopping.bulkPut(data.shopping)
+  })
+  return true
+}
 
 /**
  * First-launch demo data so the app feels alive immediately.
@@ -8,13 +52,25 @@ import { matchIcon } from '../data/iconMatcher.js'
  * is the gate, so a user who cleared the demo data never gets it back —
  * re-seeding would resurrect intentionally deleted rows and duplicate the
  * demo catalog by barcode on every restart.
+ *
+ * When this build ships a baked-in household pantry (household-seed.json with
+ * real data), that loads first and the demo data below is skipped.
  */
 export async function seedIfEmpty() {
   const st = await getSettings()
   if (st?.seeded) return
   const hasItems = await db.items.count()
-  const hasZones = await db.zones.count()
   if (hasItems > 0) return
+
+  // Prefer the baked-in household pantry so a fresh device opens to the
+  // household's real data with no setup, no account and no sync. Falls through
+  // to the demo data below when this build ships without one.
+  if (await loadHouseholdSeed()) {
+    await setSettings({ seeded: true })
+    return
+  }
+
+  const hasZones = await db.zones.count()
   if (hasZones === 0) await db.zones.bulkPut(DEFAULT_ZONES)
 
   const mkCatalog = (o) => ({
