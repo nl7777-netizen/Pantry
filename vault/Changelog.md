@@ -3,7 +3,26 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Audit fix plan executed in full: 10 commits shipped live
+## 2026-12-20 (latest) — Shopping list add input predicts catalog products
+
+The shopping list's "Add to list…" field got the same smart catalog dropdown
+as the pantry add form: typing ranks the catalog with the same `rankCatalog`
+matcher (exact → prefix → contains → brand/barcode → close spelling), so
+typos like "milnk" surface the right product. Enter picks the highlighted
+match into the row (carrying its unit, icon, tint, storage zone and a
+`catalogId` link); Enter again adds it to the list as a linked entry.
+Escape/blur dismisses the panel, typing re-opens it, and a no-match hint
+explains the row will be added as typed. `ensureShoppingEntry` now takes an
+optional `tint`, so a linked product keeps its look.
+
+- `c858e98` feat(shopping) — shipped live; bundle `index-cGxX-kjs.js`,
+  hash change + 3 code markers verified on the live site.
+- Harness: 7 new `shop-pick` tests in `scripts/verify-interactions.mjs`
+  (typo tolerance, Esc dismiss, re-open on typing, Enter pick, linked hint,
+  catalog-linked row with the product's unit, zero exceptions) — **35/35
+  pass**, no JS exceptions.
+
+## 2026-12-19 — Audit fix plan executed in full: 10 commits shipped live
 
 Follow-through on the round-2 audit: every finding that needed a fix is fixed
 and pushed to `main` (live bundle `index-CULRh-vb.js`, hash + marker verified).
