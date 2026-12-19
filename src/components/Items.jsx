@@ -60,6 +60,10 @@ function Thumb({ item, size = 44 }) {
   )
 }
 
+/** Sensible +/- increments per unit — ±1 g on a 500 g pack is meaningless. */
+const STEP_BY_UNIT = { g: 50, kg: 0.5, mL: 100, L: 0.5 }
+const stepFor = (unit) => STEP_BY_UNIT[unit] || 1
+
 function QtyControls({ item, onUpdated }) {
   const toast = useToast()
   const mode = useUnitsMode()
@@ -89,11 +93,11 @@ function QtyControls({ item, onUpdated }) {
     'flex items-center justify-center rounded-lg bg-white border border-creamdark shadow-sm active:scale-90 transition text-ink/70 disabled:opacity-30 w-7 h-7'
   return (
     <div className="flex items-center gap-1">
-      <button className={btn} onClick={() => apply(item.qty - 1)} disabled={busy || item.qty === 0} aria-label="Decrease">
+      <button className={btn} onClick={() => apply(item.qty - stepFor(item.unit))} disabled={busy || item.qty === 0} aria-label="Decrease">
         <Minus size={14} />
       </button>
       <span className="min-w-[3.4rem] text-center text-sm font-bold tabular-nums">{fmtQty(item.qty, item.unit, mode)}</span>
-      <button className={btn} onClick={() => apply(item.qty + 1)} disabled={busy} aria-label="Increase">
+      <button className={btn} onClick={() => apply(item.qty + stepFor(item.unit))} disabled={busy} aria-label="Increase">
         <Plus size={14} />
       </button>
     </div>
