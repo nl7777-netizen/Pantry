@@ -3,7 +3,43 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Full bug audit: eight fixes across UI, data & sync
+## 2026-12-19 (latest) — Settings "stuck loading" fixed: sync timeout, spinner guards, blocked-DB notice
+
+Reported bug — after entering a GitHub token the Settings page stayed on
+loading, alongside the API LLM page — traced to three stacked issues, all
+fixed and verified live as `index-zrOw5xY_.js` (fix commit `112fe8c`;
+household-seed loader `4f41eee` rode along). Note: CI builds with Node 20,
+local with Node 22, so the CI bundle hash differs from a local build —
+verify the live bundle by grepping it for fix markers, not by hash match.
+
+- **Sync hang (primary)** — `gh()` in `gist.js` had no deadline: a
+  blackholed connection (firewall, captive portal, stalled proxy) left
+  `doSync`'s busy flag set forever, button stuck on "Syncing (push)…".
+  Now an AbortController kills the whole request after 25s and the error
+  surfaces ("GitHub did not respond within 25s…").
+- **Test-button spinners** — `runTestLm`/`runTestGm` in SettingsPage had
+  no try/catch/finally; any throw would strand the spinner forever. Both
+  now always clear it and show the error result.
+- **Blocked-DB silence** — nothing handled a `blocked` Dexie open (an
+  older tab holding PantryDB v4 while this page upgrades to v5), so every
+  page sat on "Loading…" with no clue. `main.jsx` now shows a persistent
+  notice with a Reload button (plus a 15s watchdog for when the `blocked`
+  event doesn't fire) and hides it automatically if the open succeeds.
+
+New repro harness `scripts/repro-settings.mjs` (CDP, **7/7 pass**):
+Settings renders, a hung sync recovers in ~26s with an error toast, both
+test spinners settle, the blocked-DB notice appears when a synthetic older
+schema holds the DB, and the app recovers (notice clears) when the blocker
+closes. Regression: `verify-dom` clean on all six routes (no console
+errors/exceptions), `verify-interactions` **28/28**.
+
+Also ships the household-seed loader (`4f41eee`): `src/data/household-
+seed.json` takes precedence over demo data on first launch, so a build can
+ship with the household's real pantry baked in. It currently ships an
+empty placeholder that falls through to the demo data until real rows are
+added; the loader reuses `sanitizeZoneState` + `repairShoppingNames`.
+
+## 2026-12-19 — Full bug audit: eight fixes across UI, data & sync
 
 Four-way parallel audit of the whole codebase (UI components, data/services,
 pages/flows, config/deploy/SW). Config & deploy came back clean end-to-end.
