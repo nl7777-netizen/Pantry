@@ -3,7 +3,43 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Full debug audit: scanner camera leak + danger-zone wipe now really wipes
+## 2026-12-19 (latest) — UI review round 2: 11 approved polish items shipped
+
+Headless-Chrome review session (puppeteer-core scripts in `.dsh-debug/review/`,
+never the user's Edge). All 11 suggestions implemented, verified in-browser
+against a fresh profile (11/11 + list-date checks pass), shipped as 13
+Conventional Commits (`76ac989..c77fabe`), live bundle confirmed via the
+"Clear purchased" grep in the deployed JS.
+
+- **Undoable deletes everywhere** (`189776b`, `7a3d561`) —
+  item cards/rows, shopping rows and receipt deletes no longer use
+  `window.confirm`; each shows a toast with **Undo** that restores the row
+  (`undoDeleteItem` in `services/inventory.js`, receipt snapshot in
+  `ShoppingList.jsx`).
+- **Pack-size demo quantities** (`76ac989`) — seed stock uses real pack sizes
+  (2 L cartons, 500 g packs…) so steppers and units read sensibly.
+- **Batch restock merges into existing rows** (`5637a9f`, `fb85616`) —
+  `upsertStockRow` adds to the matching product instead of creating a second
+  card; toast reports "X → now N <unit>" and the tile shows a merged badge.
+- **Unit-aware +/- steppers** (`f7c20d2`) — ±50 g / ±100 mL style increments
+  via `STEP_BY_UNIT` instead of ±1 on every unit.
+- **Far-future freshness badges hidden** (`2b71a5d`) — no green "fresh"
+  badge on items expiring in years.
+- **Two-line product names on tiles** (`06d2709`) — `line-clamp-2` so long
+  names don't truncate to one clipped line.
+- **Shopping nav pending badge + clear-purchased** (`bcbb849`, `7a3d561`) —
+  nav shows the pending count; the list gets a "Clear purchased" button
+  (undoable, same toast pattern).
+- **Short due dates in list rows** (`0e21798`) — `fmtDateShort` ("due 29
+  Dec", full year only when different) replaces ISO dates.
+- **Tidier inventory filter bar** (`ef410e4`) — search/sort/zone controls
+  consolidated on one wrapping row.
+- **Settings toasts replace alerts** (`63bad8f`) — export/import/reset
+  feedback uses the toast system.
+- **Snap & Identify only when adding** (`c77fabe`) — the edit sheet no
+  longer offers camera identify (it overwrites fields mid-edit).
+
+## 2026-12-19 — Full debug audit: scanner camera leak + danger-zone wipe now really wipes
 
 Debug-audit session. Two real bugs found and fixed; the rest of the harness
 suite was already green and stays green.
