@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Search, Camera, LayoutGrid, List, Zap, Clock, Receipt, ArrowUpDown } from 'lucide-react'
 import { db } from '../db/db.js'
-import { getSettings, setSettings, uid } from '../db/db.js'
+import { getSettings, setSettings } from '../db/db.js'
 import { todayStr, freshness } from '../utils/freshness.js'
 import { FoodIcon } from '../data/icons.jsx'
 import { ItemCard, ItemRow } from '../components/Items.jsx'
@@ -10,6 +10,7 @@ import ItemForm from '../components/ItemForm.jsx'
 import SnapFlow from '../components/SnapFlow.jsx'
 import ReceiptFlow from '../components/ReceiptFlow.jsx'
 import { useToast } from '../components/Toast.jsx'
+import { upsertStockRow } from '../services/inventory.js'
 
 /** Stock display modes — tiles (icon grid) or a compact list. */
 const VIEWS = [
@@ -218,8 +219,7 @@ function BatchMode({ zones, onDone, onClose }) {
   const zoneMap = Object.fromEntries(zones.map((z) => [z.id, z]))
 
   const restock = async (c) => {
-    await db.items.add({
-      id: uid(),
+    const row = await upsertStockRow({
       catalogId: c.id,
       name: c.name,
       iconId: c.iconId,
@@ -241,7 +241,11 @@ function BatchMode({ zones, onDone, onClose }) {
     const n = (addedRef.current[c.id] || 0) + 1
     addedRef.current = { ...addedRef.current, [c.id]: n }
     setAdded(addedRef.current)
-    toast(`${c.name} → ${zoneMap[c.zone]?.name || 'Pantry'}${n > 1 ? ` (×${n})` : ''}`)
+    toast(
+      row.merged
+        ? `${c.name} → now ${row.qty} ${row.unit}`
+        : `${c.name} → ${zoneMap[c.zone]?.name || 'Pantry'}`
+    )
   }
 
   const total = Object.values(added).reduce((a, b) => a + b, 0)
