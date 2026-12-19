@@ -171,25 +171,25 @@ export async function seedIfEmpty() {
   })
 
   const items = [
-    item(catalog[0], 1, 'fridge', 5), // milk — amber
+    item(catalog[0], 2, 'fridge', 5), // milk — amber
     item(catalog[1], 1, 'fridge', 18),
-    item(catalog[2], 1, 'fridge', 2, { notes: 'Buy for Sunday roast' }), // amber
-    item(catalog[3], 1, 'fridge', 3), // amber
-    item(catalog[4], 1, 'fridge', 12, { opened: true }),
-    item(catalog[5], 1, 'pantry', 300), // tomato sauce
-    item(catalog[6], 1, 'pantry', 700), // vegemite
-    item(catalog[7], 1, 'pantry', 300), // tim tams
-    item(catalog[8], 1, 'pantry', 300), // basmati rice
-    item(catalog[9], 1, 'pantry', 500), // spaghetti
-    item(catalog[10], 1, 'pantry', 400), // olive oil
+    item(catalog[2], 500, 'fridge', 2, { notes: 'Buy for Sunday roast' }), // amber
+    item(catalog[3], 200, 'fridge', 3), // amber
+    item(catalog[4], 250, 'fridge', 12, { opened: true }),
+    item(catalog[5], 525, 'pantry', 300), // tomato sauce
+    item(catalog[6], 250, 'pantry', 700), // vegemite
+    item(catalog[7], 190, 'pantry', 300), // tim tams
+    item(catalog[8], 2, 'pantry', 300), // basmati rice
+    item(catalog[9], 500, 'pantry', 500), // spaghetti
+    item(catalog[10], 750, 'pantry', 400), // olive oil
     item(catalog[11], 1, 'freezer', 180), // frozen peas
-    item(catalog[12], 1, 'fridge', 9), // greek yoghurt
-    item(catalog[13], 1, 'freezer', 200), // frozen berries
-    item(catalog[14], 1, 'pantry', 600), // soy sauce
-    item(catalog[15], 1, 'pantry', 400), // oyster sauce
-    item(catalog[16], 1, 'pantry', 300), // rice noodles
-    item(catalog[17], 1, 'pantry', 300), // jasmine rice
-    item(catalog[18], 1, 'pantry', 300), // shiitake mushrooms
+    item(catalog[12], 500, 'fridge', 9), // greek yoghurt
+    item(catalog[13], 750, 'freezer', 200), // frozen berries
+    item(catalog[14], 500, 'pantry', 600), // soy sauce
+    item(catalog[15], 500, 'pantry', 400), // oyster sauce
+    item(catalog[16], 400, 'pantry', 300), // rice noodles
+    item(catalog[17], 5, 'pantry', 300), // jasmine rice
+    item(catalog[18], 100, 'pantry', 300), // shiitake mushrooms
     item(catalog[19], 6, 'pantry', 4), // bananas — amber
     item(catalog[20], 4, 'pantry', -2, { notes: 'Check the date' }), // tomatoes — expired, red
   ]
