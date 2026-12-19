@@ -17,6 +17,9 @@ export function FreshnessBadge({ item, compact = false }) {
         Out of stock
       </span>
     )
+  // A green "500d" badge on shelf-stable stock drowns the amber/red badges
+  // that actually need attention — stay silent beyond 60 days.
+  if (f.state === 'fresh' && f.days != null && f.days > 60) return null
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${st.badge}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
