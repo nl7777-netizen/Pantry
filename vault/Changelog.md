@@ -3,7 +3,46 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Full debug audit (round 2): P1 found — photo thumbs don't survive backup/sync
+## 2026-12-19 (latest) — Audit fix plan executed in full: 10 commits shipped live
+
+Follow-through on the round-2 audit: every finding that needed a fix is fixed
+and pushed to `main` (live bundle `index-CULRh-vb.js`, hash + marker verified).
+
+- **Docs first** (`6db356e`, `3037819`): audit debug prompt + round-2 audit record.
+- **P1 — thumb round-trip** (`35f67e5`): Blob → data URL on export/gist upload,
+  data URL → Blob on backup import and sync write-back; legacy `{}` poison rows
+  revive as `null`; `blobUrl()` guards non-Blobs; new top-level `ErrorBoundary`
+  turns future render crashes into a recovery screen instead of a white screen.
+- **P2 — security** (`1715b93`): `safeUrl()` http/https allowlist applied at the
+  AI/OFF/render/catalog-save boundaries (kills the `javascript:` XSS vector via
+  product URLs); backups no longer ship the Gemini/LM Studio keys or Gist token,
+  and import refuses to adopt them from old files.
+- **Dependency advisories** (`bcf4586`, `66b1570`, `9f6faac`): react-router-dom
+  7.18.8, vite 8.4.4 + plugin-react 6.3.1, sharp 0.35.6 → `npm audit` = **0 vulns**.
+- **Test drift** (`b68c733`): filter assertions realigned with toggle-style chips.
+- **Vault docs** (`6afb4d3`): stale schema version, test counts and audit-runbook
+  facts corrected.
+- **P3+P4 batch** (`62775dc`): AI fetches now truly abort on timeout
+  (`AbortController` replaces the `Promise.race` that left requests running);
+  receipt lines get stable `uid()` keys (reorder no longer remounts rows);
+  quantities rounded via shared `roundQty()` at every write site; `uid()`
+  prefers `crypto.randomUUID()`; the last four `window.confirm` dialogs became
+  in-app Modals (demo clear, full wipe, catalog merge with duplicate count) and
+  catalog delete is undoable via a snapshotted row; name guards in Inventory
+  search/sort; AI vision/receipt unit lists derive from `UNIT_IDS` (single
+  source of truth); dead exports made internal (`convertQty`, `stockSummary`,
+  `localIdeas`); `.dsh-debug/` ignored. `verify-wipe.mjs` updated for the
+  Modal flow (now 14 checks).
+
+The audit's "dead `/cook` route" finding verified as a non-issue on direct
+inspection: the route never existed, nav "Cook" correctly links to `/assistant`,
+and `Architecture.md` already documents this.
+
+Harness at ship time: build ✓; verify-interactions 28/28 ✓; verify-dom 6/6
+routes, zero console/exceptions ✓; verify-wipe 14/14 ✓; verify-sync-errors 6/6 ✓;
+unit-shopping-repair ✓; live bundle hash + marker strings verified.
+
+## 2026-12-19 — Full debug audit (round 2): P1 found — photo thumbs don't survive backup/sync
 
 Read-only audit per `vault/Audit Debug Prompt.md`: fresh build, all five harness
 scripts, live deploy bundle, CI history, LAN server, `npm audit`, plus two
