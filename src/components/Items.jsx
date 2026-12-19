@@ -132,7 +132,7 @@ export function ItemCard({ item, zones = {}, onEdit, onDelete }) {
         </button>
         <div className="min-w-0 flex-1">
           <button onClick={() => onEdit?.(live)} className="text-left block w-full min-w-0">
-            <p className="font-bold text-sm leading-tight truncate">{live.name}</p>
+            <p className="font-bold text-sm leading-tight line-clamp-2">{live.name}</p>
           </button>
           <p className="text-[11px] text-ink/45 truncate">
             {zone?.name || '—'}
