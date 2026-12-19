@@ -3,7 +3,40 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Settings "stuck loading" fixed: sync timeout, spinner guards, blocked-DB notice
+## 2026-12-19 (latest) — Gist sync 404 fixed: real guidance for bad GitHub tokens
+
+Reported bug — "Sync failed: GitHub 404: Not Found" with no idea what to
+do. Root cause: GitHub answers every gist endpoint with **404** (not 403)
+when the token is fine-grained or a classic PAT missing the `gist` scope,
+and the app surfaced that raw error. Fixed and verified live as
+`index-BeJzB1U_.js` (fix commit `8685eeb`, tests `e8225cc`).
+
+- **Token pre-check** — `syncNow` verifies the token with `GET /user`
+  before any gist call; 401/403 now say "GitHub rejected this token — it
+  is invalid, expired, or revoked…" instead of a bare status.
+- **The 404 itself** — a refused gist create (403/404) now explains:
+  "This token cannot use Gists" plus the exact fix (create a **classic**
+  token, tick the `gist` box only; fine-grained tokens do not support
+  Gists).
+- **No silent gist recreation** — when a saved Gist ID 404s on pull
+  (deleted, other account, mistyped), sync now fails loudly with
+  "GitHub cannot see Gist …" instead of quietly creating a *different*
+  gist and diverging the household.
+- **Input hygiene** — token and Gist ID are trimmed; a full gist URL
+  pasted into the ID field is accepted.
+- **New "Check token" button** — verifies the token independently of
+  syncing, showing the account name on success.
+- **Instructions updated** — the setup panel now warns up front that
+  fine-grained tokens do not support Gist sync.
+
+New harness `scripts/verify-sync-errors.mjs` (CDP + a pre-document fetch
+stub mocking `api.github.com`; **6/6 pass**): invalid-token rejection,
+the scope-less-404 guidance, happy-path sync + gist-ID persistence, no
+silent recreation on a stale ID, the Check-token button, and the
+instructions warning. Regression: `unit-shopping-repair` 9/9, `verify-dom`
+clean, `verify-interactions` 28/28.
+
+## 2026-12-19 — Settings "stuck loading" fixed: sync timeout, spinner guards, blocked-DB notice
 
 Reported bug — after entering a GitHub token the Settings page stayed on
 loading, alongside the API LLM page — traced to three stacked issues, all
