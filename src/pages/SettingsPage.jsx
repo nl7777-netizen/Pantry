@@ -5,7 +5,7 @@ import {
   Github, Download, Upload, Trash2, X, Eraser, AlertTriangle,
 } from 'lucide-react'
 import { db, getSettings, setSettings } from '../db/db.js'
-import { clearDemoData } from '../db/seed.js'
+import { clearDemoData, WIPED_FLAG } from '../db/seed.js'
 import { clearPantryAndShopping } from '../services/inventory.js'
 import Modal from '../components/Modal.jsx'
 import {
@@ -535,8 +535,25 @@ function DataZone({ settings }) {
   const wipeAll = async () => {
     if (!window.confirm('Delete EVERYTHING (items, catalog, list, zones, settings)? Consider exporting a JSON backup first.')) return
     try {
-      await indexedDB.deleteDatabase('PantryDB')
-      toast('All data deleted — reload the app')
+      // Out-of-band marker: the database (including the `seeded` flag) is about
+      // to be deleted, so first-run seeding would otherwise load the household
+      // pantry straight back — "delete everything" must leave an empty app.
+      try { localStorage.setItem(WIPED_FLAG, '1') } catch { /* storage unavailable — degrade to re-seed */ }
+      // Close this page's connection first so it cannot block its own delete.
+      try { await db.close() } catch { /* a live transaction may be in flight; the delete request will wait for the connection to drop on unload */ }
+      // IDBRequest is event-based, not a promise: `await indexedDB.deleteDatabase(...)`
+      // resolves immediately and hides both the real outcome and any failure.
+      // Wrap it so the toast and reload only run once the delete has actually
+      // completed — or is provably queued behind another tab holding the DB.
+      const blocked = await new Promise((resolve, reject) => {
+        const req = indexedDB.deleteDatabase('PantryDB')
+        req.onsuccess = () => resolve(false)
+        req.onerror = () => reject(req.error || new Error('deleteDatabase failed'))
+        req.onblocked = () => resolve(true)
+      })
+      toast(blocked
+        ? 'Wipe queued — close your other Pantry tabs; this device reloads clean once they do.'
+        : 'All data deleted — reload the app')
       setTimeout(() => window.location.reload(), 1200)
     } catch (e) {
       toast(`Could not wipe: ${e.message}`)

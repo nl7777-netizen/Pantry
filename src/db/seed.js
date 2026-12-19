@@ -47,6 +47,26 @@ async function loadHouseholdSeed() {
 }
 
 /**
+ * localStorage marker set by Settings → Danger zone → "Delete all local data".
+ * That wipe deletes the database itself (including the `seeded` flag below),
+ * so without this marker the next launch would treat the empty DB as a first
+ * run and load the household/demo pantry straight back — making the wipe look
+ * like it did nothing. Set before the wipe, checked by seedIfEmpty(). Never
+ * cleared automatically: an intentional wipe stays a wipe. To bring the
+ * household data back afterwards, import a JSON backup.
+ */
+export const WIPED_FLAG = 'pantry:wiped'
+
+/** True when the user explicitly wiped this device's database. */
+export function isWiped() {
+  try {
+    return localStorage.getItem(WIPED_FLAG) === '1'
+  } catch {
+    return false
+  }
+}
+
+/**
  * First-launch demo data so the app feels alive immediately.
  * Runs at most once per device: the `seeded` settings flag (not "has items")
  * is the gate, so a user who cleared the demo data never gets it back —
@@ -57,6 +77,9 @@ async function loadHouseholdSeed() {
  * real data), that loads first and the demo data below is skipped.
  */
 export async function seedIfEmpty() {
+  // An explicit "Delete all local data" wipe must not be undone by first-run
+  // seeding — the user asked for an empty app, not a fresh install.
+  if (isWiped()) return
   const st = await getSettings()
   if (st?.seeded) return
   const hasItems = await db.items.count()
