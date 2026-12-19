@@ -3,11 +3,9 @@ import { db, uid } from '../db/db.js'
 import { repairShoppingName } from '../db/shoppingRepair.js'
 import { matchIcon } from '../data/iconMatcher.js'
 import { todayStr } from '../utils/freshness.js'
+import { roundQty } from '../utils/units.js'
 
 const norm = (s) => String(s || '').toLowerCase().trim()
-
-/** Round to 2 decimals (quantities may be fractional: 1.5 kg, 750 mL…). */
-const roundQty = (n) => Math.max(0, Math.round((Number(n) || 0) * 100) / 100)
 
 /** Add an item to the shopping list if not already present (by catalogId or name). */
 export async function ensureShoppingEntry({ catalogId, name, qty = 1, unit = 'pcs', iconId, category, zoneId, auto = false }) {
@@ -36,7 +34,7 @@ export async function ensureShoppingEntry({ catalogId, name, qty = 1, unit = 'pc
     id: uid(),
     catalogId: catalogId || null,
     name: String(name || '').trim() || 'Item',
-    qty,
+    qty: roundQty(qty),
     unit,
     iconId: iconId || matchIcon(name, category) || 'box',
     tint: '',
@@ -272,7 +270,7 @@ export async function upsertStockRow(fields) {
     await db.items.update(existing.id, patch)
     return { ...existing, ...patch, merged: true }
   }
-  const row = { ...fields, id: uid() }
+  const row = { ...fields, id: uid(), qty: roundQty(fields.qty) }
   await db.items.add(row)
   return { ...row, merged: false }
 }

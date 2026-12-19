@@ -35,6 +35,7 @@ export function matchIcon(name, category) {
   for (const [re, kwLen, id] of kwIndex) {
     if (!re.test(text)) continue
     const ic = iconById[id]
+    if (!ic) continue // defensive: keyword index and icon table must stay in sync
     // Matches are always whole words now, so specificity is keyword length.
     let score = kwLen
     // category alignment bonus

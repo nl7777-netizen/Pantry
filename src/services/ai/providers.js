@@ -4,11 +4,21 @@
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 
-const timeout = (ms) =>
-  new Promise((_, rej) => setTimeout(() => rej(new Error(`Timed out after ${Math.round(ms / 1000)}s`)), ms))
-
 async function fetchWithTimeout(url, opts = {}, ms = 30000) {
-  const res = await Promise.race([fetch(url, opts), timeout(ms)])
+  // AbortController actually cancels the in-flight request; the old
+  // Promise.race only stopped *waiting* — the fetch (and its socket) kept
+  // running in the background after the timeout fired.
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), ms)
+  let res
+  try {
+    res = await fetch(url, { ...opts, signal: ctrl.signal })
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new Error(`Timed out after ${Math.round(ms / 1000)}s`)
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
   if (!res.ok) {
     let detail = ''
     try {

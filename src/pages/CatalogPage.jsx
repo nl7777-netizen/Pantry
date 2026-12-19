@@ -23,6 +23,7 @@ export default function CatalogPage() {
   const [pickIconFor, setPickIconFor] = useState(null)
   const [editFor, setEditFor] = useState(null)
   const [restockFor, setRestockFor] = useState(null)
+  const [mergeFor, setMergeFor] = useState(null)
 
   const filtered = catalog.filter((c) => {
     if (zoneF && c.zone !== zoneF) return false
@@ -63,7 +64,6 @@ export default function CatalogPage() {
   const merge = async (targetId) => {
     const target = catalog.find((c) => c.id === targetId)
     if (!target) return
-    if (!window.confirm(`Merge duplicates into “${target.name}”?\nItems will keep pointing at the winner; other catalog entries with the same barcode/name get folded in.`)) return
     const tName = norm(target.name)
     const dups = catalog.filter((c) => c.id !== target.id && (norm(c.name) === tName || (c.barcode && c.barcode === target.barcode)))
     if (!dups.length) return toast('No duplicates found to merge')
@@ -82,12 +82,34 @@ export default function CatalogPage() {
   }
 
   const removeCatalog = async (c) => {
+    // Snapshot the row first so the Undo action can restore it byte-for-byte.
+    const row = await db.catalog.get(c.id)
+    if (!row) return
     const linked = await db.items.where('catalogId').equals(c.id).count()
-    if (!window.confirm(`Delete “${c.name}” from the catalog?${linked ? `\n${linked} inventory item(s) will keep their icon & name.` : ''}`)) return
     await db.catalog.delete(c.id)
     await db.tombstones.put({ id: c.id, coll: 'catalog', at: Date.now() })
-    toast('Catalog entry deleted')
+    toast(
+      linked
+        ? `Catalog entry deleted — ${linked} item${linked === 1 ? '' : 's'} keep${linked === 1 ? 's' : ''} their name & icon`
+        : 'Catalog entry deleted',
+      {
+        action: {
+          label: 'Undo',
+          fn: async () => {
+            await db.tombstones.delete(c.id)
+            await db.catalog.put(row)
+            toast(`“${row.name}” restored`)
+          },
+        },
+      }
+    )
   }
+
+  // Duplicates the pending merge would fold in (shown in the confirm Modal).
+  // Must mirror merge()'s dedupe condition exactly.
+  const mergeDups = mergeFor
+    ? catalog.filter((c) => c.id !== mergeFor.id && (norm(c.name) === norm(mergeFor.name) || (c.barcode && c.barcode === mergeFor.barcode)))
+    : []
 
   return (
     <div className="space-y-4">
@@ -139,7 +161,7 @@ export default function CatalogPage() {
                 </button>
                 <div className="flex gap-1">
                   <button className="btn-soft px-2 py-1" onClick={() => setEditFor(c)} title="Edit">Edit</button>
-                  <button className="btn-soft px-2 py-1" onClick={() => merge(c.id)} title="Merge duplicates">
+                  <button className="btn-soft px-2 py-1" onClick={() => setMergeFor(c)} title="Merge duplicates">
                     <Merge size={12} />
                   </button>
                   <button className="btn-danger px-2 py-1" onClick={() => removeCatalog(c)} title="Delete">
@@ -194,6 +216,37 @@ export default function CatalogPage() {
             </div>
           </div>
         </div>
+      )}
+      {mergeFor && (
+        <Modal
+          title="Merge duplicates?"
+          onClose={() => setMergeFor(null)}
+          footer={
+            <div className="flex justify-end gap-2">
+              <button className="btn-soft text-xs" onClick={() => setMergeFor(null)}>Cancel</button>
+              <button
+                className="btn-primary text-xs"
+                disabled={!mergeDups.length}
+                onClick={async () => {
+                  const id = mergeFor.id
+                  setMergeFor(null)
+                  await merge(id)
+                }}
+              >
+                <Merge size={13} />
+                {mergeDups.length ? `Merge ${mergeDups.length} duplicate${mergeDups.length === 1 ? '' : 's'}` : 'Merge duplicates'}
+              </button>
+            </div>
+          }
+        >
+          <p className="text-[13px] leading-relaxed text-ink/70">
+            Items keep pointing at <b>“{mergeFor.name}”</b>; other catalog entries with the same
+            barcode or name get folded into it. This cannot be undone.
+          </p>
+          {!mergeDups.length && (
+            <p className="text-[12px] text-ink/50 mt-2">No duplicates found — nothing to merge.</p>
+          )}
+        </Modal>
       )}
     </div>
   )

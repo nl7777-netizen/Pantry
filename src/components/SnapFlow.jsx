@@ -11,7 +11,7 @@ import { providerName, fallbackHint } from '../services/ai/providers.js'
 import { saveCatalogRecord } from '../services/inventory.js'
 import { db, uid } from '../db/db.js'
 import { todayStr } from '../utils/freshness.js'
-import { UNITS } from '../utils/units.js'
+import { UNITS, roundQty } from '../utils/units.js'
 import { safeUrl } from '../utils/safeUrl.js'
 import { useToast } from './Toast.jsx'
 
@@ -147,7 +147,7 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
         iconId: cat?.iconId || form.iconId,
         tint: cat?.tint || form.tint,
         thumb: cat?.thumb || form.thumb,
-        qty: Number(form.qty) > 0 ? Number(form.qty) : 1,
+        qty: Number(form.qty) > 0 ? roundQty(form.qty) : 1,
         unit: form.unit,
         zoneId: zone,
         shelfId: null,

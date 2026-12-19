@@ -196,8 +196,13 @@ export async function setSettings(patch) {
   return next
 }
 
+// crypto.randomUUID is collision-free and available in every secure context
+// (GitHub Pages is HTTPS). LAN/http origins and very old browsers fall back
+// to the timestamp+random scheme.
 export const uid = () =>
-  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`
+  globalThis.crypto?.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`
 
 /** Prune tombstones older than 30 days (used by Gist merge). */
 export async function pruneTombstones() {

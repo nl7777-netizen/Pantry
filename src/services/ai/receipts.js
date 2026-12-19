@@ -1,12 +1,13 @@
 // Receipt parsing: extract product lines from a receipt photo via vision AI.
 import { callVision, parseJsonLoose } from './providers.js'
+import { UNIT_IDS } from '../../utils/units.js'
 
 const RECEIPT_PROMPT = `You are a grocery receipt parser. Extract every PRODUCT line from this receipt photo.
 Rules:
 - The receipt is most likely from an Australian supermarket (Woolworths, Coles, Aldi or Tong Li); prices are in AUD.
 - Keep product names as printed, in Australian English.
 - Include only purchased products (name, quantity, unit, unit price). Ignore totals, tax, discounts, payment method, tips, store name/header, dates, and barcodes.
-- Quantity: numeric. Unit: one of pcs, pack, bottle, jar, can, bag, g, kg, mL, L.
+- Quantity: numeric. Unit: one of ${UNIT_IDS.join(', ')}.
 - Price: the unit price in the receipt's currency (number, no symbol). 0 if not visible.
 - If the receipt shows a total, put it in "total".
 Respond with ONLY a valid JSON object, no markdown:

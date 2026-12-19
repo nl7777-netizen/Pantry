@@ -20,11 +20,15 @@ export function unitLabel(unitId, mode = 'metric') {
   return mode === 'imperial' ? u.imperial : u.metric
 }
 
-export function convertQty(qty, unitId, mode = 'metric') {
+function convertQty(qty, unitId, mode = 'metric') {
   const u = UNITS.find((x) => x.id === unitId) || UNITS[0]
   if (mode !== 'imperial' || u.factor === 1) return qty
   return qty * u.factor
 }
+
+/** Round a quantity to 2 decimals (never negative). Single source for every
+ *  qty write so stored values stay clean (1.5 kg, not 1.4999999999999998). */
+export const roundQty = (n) => Math.max(0, Math.round((Number(n) || 0) * 100) / 100)
 
 export function fmtQty(qty, unitId, mode = 'metric') {
   const v = convertQty(qty, unitId, mode)

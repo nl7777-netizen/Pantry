@@ -523,9 +523,12 @@ function DataZone({ settings }) {
   const shoppingCount = useLiveQuery(() => db.shopping.count(), []) ?? 0
   const [showClear, setShowClear] = useState(false)
   const [clearing, setClearing] = useState(false)
+  // In-app Modal confirms for the two destructive one-click actions (the old
+  // window.confirm dialogs were blocked in some embedded browsers).
+  const [showDemoClear, setShowDemoClear] = useState(false)
+  const [showWipe, setShowWipe] = useState(false)
 
   const clearDemo = async () => {
-    if (!window.confirm('Remove demo data? This clears ALL items, catalog products and the shopping list.')) return
     await clearDemoData()
     // Keep `seeded` true: first-run seeding must not run again on the next
     // launch, or the demo set the user just cleared would come straight back.
@@ -534,7 +537,6 @@ function DataZone({ settings }) {
   }
 
   const wipeAll = async () => {
-    if (!window.confirm('Delete EVERYTHING (items, catalog, list, zones, settings)? Consider exporting a JSON backup first.')) return
     try {
       // Out-of-band marker: the database (including the `seeded` flag) is about
       // to be deleted, so first-run seeding would otherwise load the household
@@ -583,7 +585,7 @@ function DataZone({ settings }) {
         <p className="text-[11px] text-ink/50">
           The app started with {s.seeded ? 'seeded sample groceries' : 'no samples'} so it looks alive. Clear it any time.
         </p>
-        <button className="btn-danger text-xs" onClick={clearDemo}>
+        <button className="btn-danger text-xs" onClick={() => setShowDemoClear(true)}>
           <Trash2 size={13} /> Clear demo data
         </button>
       </section>
@@ -608,7 +610,7 @@ function DataZone({ settings }) {
           <X size={15} /> Danger zone
         </h2>
         <p className="text-[11px] text-ink/50">Wipe the entire local database on this device.</p>
-        <button className="btn-danger text-xs" onClick={wipeAll}>
+        <button className="btn-danger text-xs" onClick={() => setShowWipe(true)}>
           <Trash2 size={13} /> Delete all local data
         </button>
       </section>
@@ -644,6 +646,61 @@ function DataZone({ settings }) {
             <p className="text-[12px] text-ink/55 leading-relaxed">
               Kept: your product catalog, storage zones, receipt history and settings. For a safety net,
               export a JSON backup first (Settings → Sync & Backup) — you can restore it any time.
+            </p>
+          </div>
+        </Modal>
+      )}
+      {showDemoClear && (
+        <Modal
+          title="Remove demo data?"
+          onClose={() => setShowDemoClear(false)}
+          footer={
+            <div className="flex justify-end gap-2">
+              <button className="btn-soft text-xs" onClick={() => setShowDemoClear(false)}>
+                Cancel
+              </button>
+              <button className="btn-danger text-xs" onClick={async () => { setShowDemoClear(false); await clearDemo() }}>
+                <Trash2 size={13} /> Yes, clear everything
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-3">
+            <div className="flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-3 py-2.5">
+              <AlertTriangle size={16} className="text-red-500 shrink-0 mt-0.5" />
+              <p className="text-[13px] leading-relaxed text-red-700">
+                This clears <b>ALL items, catalog products and the shopping list</b>. First-run demo
+                data will not come back afterwards.
+              </p>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {showWipe && (
+        <Modal
+          title="Delete EVERYTHING?"
+          onClose={() => setShowWipe(false)}
+          footer={
+            <div className="flex justify-end gap-2">
+              <button className="btn-soft text-xs" onClick={() => setShowWipe(false)}>
+                Cancel
+              </button>
+              <button className="btn-danger text-xs" onClick={async () => { setShowWipe(false); await wipeAll() }}>
+                <Trash2 size={13} /> Yes, wipe all data
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-3">
+            <div className="flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-3 py-2.5">
+              <AlertTriangle size={16} className="text-red-500 shrink-0 mt-0.5" />
+              <p className="text-[13px] leading-relaxed text-red-700">
+                The entire local database on this device will be wiped — items, catalog, shopping
+                list, receipts, zones and settings. <b>This cannot be undone.</b>
+              </p>
+            </div>
+            <p className="text-[12px] text-ink/55 leading-relaxed">
+              Export a JSON backup first (Settings → Sync &amp; Backup) if you might want it back.
             </p>
           </div>
         </Modal>

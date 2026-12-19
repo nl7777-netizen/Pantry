@@ -113,11 +113,15 @@ try {
   const seededCount = await ev(probeCount)
   pass('setup: app seeds items on first run', typeof seededCount === 'number' && seededCount > 0, `items=${seededCount}`)
 
-  await ev('window.confirm = () => true')
   const tabClicked = await clickText(c1)('Data')
   await sleep(400)
   const wipeClicked = await clickText(c1)('Delete all local data')
   pass('wipe: Data tab + Danger-zone button clickable', tabClicked === true && wipeClicked === true)
+
+  // The button now opens an in-app confirmation Modal (no more window.confirm).
+  await sleep(400)
+  const modalConfirm = await clickText(c1)('Yes, wipe all data')
+  pass('wipe: confirmation Modal confirm clickable', modalConfirm === true)
 
   await sleep(500) // delete completes fast in a single tab; toast before reload
   const toastText = await bodyText()
@@ -165,10 +169,11 @@ try {
   })`)
   pass('setup: tab 2 holds PantryDB open', holdRes === 'held', holdRes)
 
-  await ev('window.confirm = () => true')
   await clickText(c1)('Data')
   await sleep(400)
   await clickText(c1)('Delete all local data')
+  await sleep(400)
+  await clickText(c1)('Yes, wipe all data') // in-app Modal confirm
 
   await sleep(600) // onblocked fires quickly; toast before the 1.2s reload
   const blockedToast = await bodyText()

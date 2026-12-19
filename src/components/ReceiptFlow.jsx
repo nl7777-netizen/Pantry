@@ -15,7 +15,9 @@ const STEPS = {
   extract: 'Reading the receipt…',
 }
 
-const emptyLine = () => ({ name: '', qty: 1, unit: 'pcs', price: 0 })
+// Every line carries a stable id so React keys survive reordering/deletion
+// (index keys made the edit inputs jump between rows).
+const emptyLine = () => ({ id: uid(), name: '', qty: 1, unit: 'pcs', price: 0 })
 
 /**
  * Scan or upload a grocery receipt.
@@ -57,7 +59,7 @@ export default function ReceiptFlow({ zones = [], settings, onDone, onClose }) {
       setStore(res.store)
       setDate(res.date)
       setTotal(res.total)
-      setLines(res.lines)
+      setLines(res.lines.map((l) => ({ ...l, id: uid() })))
       setSource(res.provider === 'gemini' ? 'Gemini AI' : 'Local AI')
       if (res.fellBackFrom) {
         toast(`${providerName(res.fellBackFrom)} failed — ${res.provider === 'gemini' ? 'Gemini' : 'Local AI'} read the receipt instead. ${fallbackHint(res.fellBackError)}`, { timeout: 12000 })
@@ -220,7 +222,7 @@ export default function ReceiptFlow({ zones = [], settings, onDone, onClose }) {
       {/* Lines */}
       <div className="space-y-1.5 mb-3">
         {lines.map((l, i) => (
-          <div key={i} className="flex items-center gap-1.5">
+          <div key={l.id} className="flex items-center gap-1.5">
             <input
               className="field flex-1 min-w-0"
               placeholder="Product name"

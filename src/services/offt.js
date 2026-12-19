@@ -3,11 +3,20 @@ const BASE = 'https://world.openfoodfacts.org'
 const FIELDS =
   'code,product_name,brands,quantity,image_front_url,image_url,stores,origins'
 
-const timeout = (ms) =>
-  new Promise((_, rej) => setTimeout(() => rej(new Error('Request timed out')), ms))
-
 async function getJson(url, ms = 8000) {
-  const res = await Promise.race([fetch(url), timeout(ms)])
+  // AbortController cancels the request itself; Promise.race only stopped
+  // waiting and left the fetch running in the background.
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), ms)
+  let res
+  try {
+    res = await fetch(url, { signal: ctrl.signal })
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new Error('Request timed out')
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
   if (!res.ok) throw new Error(`Open Food Facts HTTP ${res.status}`)
   return res.json()
 }

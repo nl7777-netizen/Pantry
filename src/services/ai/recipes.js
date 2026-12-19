@@ -16,7 +16,7 @@ Respond with ONLY a valid JSON object, no markdown:
 {"ideas":[{"title":"","timeMin":15,"description":"","ingredients":[{"name":"","have":true}]}]}`
 
 /** Build a compact stock summary for the prompt. */
-export function stockSummary(items) {
+function stockSummary(items) {
   return items
     .filter((i) => i.qty > 0)
     .map((i) => {
@@ -32,7 +32,7 @@ export function stockSummary(items) {
 }
 
 /** Offline rule-based fallback so the assistant works with no AI configured. */
-export function localIdeas(items) {
+function localIdeas(items) {
   // Match whole words (with simple s/es plurals). Plain substring matching
   // let 'egg' match "eggplant" and 'pea' match "peanut", inventing protein/veg
   // the household doesn't actually have.

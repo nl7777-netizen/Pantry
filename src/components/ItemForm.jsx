@@ -8,7 +8,7 @@ import { FoodIcon } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
 import { db, uid } from '../db/db.js'
 import { todayStr, addDays, fmtDate } from '../utils/freshness.js'
-import { UNITS, unitLabel } from '../utils/units.js'
+import { UNITS, unitLabel, roundQty } from '../utils/units.js'
 import { rankCatalog } from '../utils/quickPick.js'
 import { deleteItem, undoDeleteItem } from '../services/inventory.js'
 import { blobUrl } from '../services/image.js'
@@ -148,7 +148,7 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
       // is dropped here so it can't be re-propagated to catalog or sync.
       thumb: form.thumb instanceof Blob ? form.thumb : null,
       shelfId: null, // shelves removed in the 3-zone simplification
-      qty: Math.max(0, Number(form.qty) || 0),
+      qty: roundQty(form.qty),
       lowStock: Math.max(0, Number(form.lowStock) || 0),
       updatedAt: Date.now(),
     }

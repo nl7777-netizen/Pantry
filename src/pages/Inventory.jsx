@@ -68,11 +68,11 @@ export default function Inventory() {
       if (zoneId !== 'all' && i.zoneId !== zoneId) return false
       if (!matchesStatus(i)) return false
       const t = q.trim().toLowerCase()
-      if (t && !i.name.toLowerCase().includes(t)) return false
+      if (t && !(i.name || '').toLowerCase().includes(t)) return false
       return true
     })
     .sort((a, b) => {
-      if (sort === 'name') return a.name.localeCompare(b.name)
+      if (sort === 'name') return (a.name || '').localeCompare(b.name || '')
       if (sort === 'expiry') {
         if (!a.expiryDate && !b.expiryDate) return (b.updatedAt || 0) - (a.updatedAt || 0)
         if (!a.expiryDate) return 1
