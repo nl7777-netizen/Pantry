@@ -78,6 +78,7 @@ function AiHubForm({ s }) {
   const [gmTest, setGmTest] = useState(null)
   const [testingLm, setTestingLm] = useState(false)
   const [testingGm, setTestingGm] = useState(false)
+  const toast = useToast()
 
   const saveLm = () => setSettings({ ai: { lm } })
   const saveGemini = () => setSettings({ ai: { gemini } })
@@ -91,21 +92,21 @@ function AiHubForm({ s }) {
       if (!lm.chatModel && models.length) setLm((x) => ({ ...x, chatModel: models[0] }))
       if (!lm.visionModel && models.length) setLm((x) => ({ ...x, visionModel: models[0] }))
     } catch (e) {
-      alert('Could not fetch models: ' + friendlyError(e) + '\n\nTip: make sure the local LLM server (Brilliance/Radiance) is running — on this PC that is http://127.0.0.1:8000/v1. From another device (e.g. your phone), run "npm run lan" on this PC and use the LAN address it prints.')
+      toast('Could not fetch models: ' + friendlyError(e) + ' — make sure the local LLM server is running (on this PC http://127.0.0.1:8000/v1; from another device run "npm run lan" on this PC and use the LAN address it prints).', { timeout: 9000 })
     } finally {
       setBusyLm(false)
     }
   }
 
   const fetchGmModels = async () => {
-    if (!gemini.apiKey) return alert('Add your Gemini API key first')
+    if (!gemini.apiKey) return toast('Add your Gemini API key first')
     setBusyGm(true)
     setGmModels([])
     try {
       const models = await geminiListModels(gemini.apiKey)
       setGmModels(models)
     } catch (e) {
-      alert('Could not fetch Gemini models: ' + friendlyError(e))
+      toast('Could not fetch Gemini models: ' + friendlyError(e), { timeout: 7000 })
     } finally {
       setBusyGm(false)
     }
