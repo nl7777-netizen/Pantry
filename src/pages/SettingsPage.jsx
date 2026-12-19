@@ -12,7 +12,7 @@ import {
   testLm, testGemini, lmListModels, geminiListModels, friendlyError,
 } from '../services/ai/providers.js'
 import { downloadBackup, importBackup } from '../services/sync/backup.js'
-import { syncNow } from '../services/sync/gist.js'
+import { syncNow, verifyToken } from '../services/sync/gist.js'
 import { useToast } from '../components/Toast.jsx'
 
 export default function SettingsPage() {
@@ -331,25 +331,50 @@ function SyncHubForm({ s }) {
   const [sync, setSync] = useState(() => ({ ...s.sync }))
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState('')
+  const [check, setCheck] = useState(null) // {busy} | {ok, msg}
   const fileRef = useRef(null)
 
-  const save = () => setSettings({ sync })
+  // Pasted tokens/IDs routinely carry stray whitespace or newlines — trim
+  // before they ever reach storage or the API.
+  const cleaned = () => ({
+    ...sync,
+    token: String(sync.token || '').trim(),
+    gistId: String(sync.gistId || '').trim(),
+  })
+
+  const save = () => {
+    const c = cleaned()
+    setSync(c)
+    setSettings({ sync: c })
+  }
+
+  const doCheckToken = async () => {
+    setCheck({ busy: true })
+    try {
+      const { login } = await verifyToken(sync.token)
+      setCheck({ ok: true, msg: login ? `Token OK — GitHub account: ${login}` : 'Token OK' })
+    } catch (e) {
+      setCheck({ ok: false, msg: friendlyError(e) })
+    }
+  }
 
   const doSync = async () => {
     setBusy(true)
     setStep('pull')
     try {
       // persist token first
+      const c = cleaned()
+      setSync(c)
       const latest = await getSettings()
-      const merged = { ...latest, sync }
-      await setSettings({ sync })
+      const merged = { ...latest, sync: c }
+      await setSettings({ sync: c })
       const res = await syncNow(merged, (st) => setStep(st))
       setSync((x) => ({ ...x, gistId: res.gistId, lastSyncAt: res.at }))
       // Re-read persisted settings: the `sync` closure can be stale if the
       // user saved token/gist edits while the sync was running.
       const persisted = await getSettings()
       await setSettings({ sync: { ...persisted.sync, gistId: res.gistId, lastSyncAt: res.at } })
-      toast(`Synced ✓ — ${res.counts.items.length} items, ${res.counts.catalog.length} products`)
+      toast(`Synced ✓ — ${res.counts.items.length} items, ${res.counts.catalog.length} products${res.login ? ` · ${res.login}` : ''}`)
     } catch (e) {
       toast(`Sync failed: ${friendlyError(e)}`)
     } finally {
@@ -389,25 +414,45 @@ function SyncHubForm({ s }) {
         </div>
         <label className="block text-xs font-bold text-ink/50">
           Personal Access Token <span className="font-normal text-ink/35">(classic, scope: gist)</span>
-          <input type="password" className="field mt-1" value={sync.token} onChange={(e) => setSync((x) => ({ ...x, token: e.target.value }))} placeholder="ghp_…" />
+          <input
+            type="password"
+            className="field mt-1"
+            value={sync.token}
+            onChange={(e) => {
+              setSync((x) => ({ ...x, token: e.target.value }))
+              setCheck(null)
+            }}
+            placeholder="ghp_…"
+            autoComplete="off"
+          />
         </label>
+        {check && (
+          <p className={`text-[11px] leading-snug ${check.busy ? 'text-ink/45' : check.ok ? 'text-green-600' : 'text-red-500'}`}>
+            {check.busy ? 'Checking token…' : check.msg}
+          </p>
+        )}
         <label className="block text-xs font-bold text-ink/50">
           Gist ID <span className="font-normal text-ink/35">(auto-created on first sync — paste here on the 2nd device)</span>
           <input className="field mt-1" value={sync.gistId} onChange={(e) => setSync((x) => ({ ...x, gistId: e.target.value }))} placeholder="e.g. a1b2c3…" />
         </label>
         <div className="flex items-center gap-2">
-          <button className="btn-primary text-xs" onClick={doSync} disabled={busy || !sync.token}>
+          <button className="btn-primary text-xs" onClick={doSync} disabled={busy || !String(sync.token || '').trim()}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
             {busy ? `Syncing (${step})…` : 'Sync now'}
+          </button>
+          <button className="btn-soft text-xs" onClick={doCheckToken} disabled={busy || !String(sync.token || '').trim()}>
+            {check?.busy ? <Loader2 size={14} className="animate-spin" /> : null}
+            Check token
           </button>
           <button className="btn-soft text-xs" onClick={save}>Save token</button>
           <span className="text-[11px] text-ink/45 ml-auto">Last synced: {lastAt}</span>
         </div>
         <div className="rounded-xl bg-creamdark/50 p-3 text-[11px] leading-relaxed text-ink/60">
-          <b>Setup:</b> GitHub → Settings → Developer settings → Personal access tokens → <b>Generate new (classic)</b>,
-          tick only <b>gist</b>. Create the gist once on device A (Sync now), copy the Gist ID shown here, then enter the
-          same token + Gist ID on device B and hit Sync now. Merges use per-item timestamps (newer wins); deletions
-          propagate for 30 days.
+          <b>Setup:</b> GitHub → Settings → Developer settings → Personal access tokens → <b>Tokens (classic)</b> → <b>Generate
+          new token (classic)</b>, tick only <b>gist</b> — fine-grained tokens do <b>not</b> support Gist sync. Use <b>Check
+          token</b> to verify before syncing. Create the gist once on device A (Sync now), copy the Gist ID shown here, then
+          enter the same token + Gist ID on device B and hit Sync now. Merges use per-item timestamps (newer wins);
+          deletions propagate for 30 days.
         </div>
       </section>
 
