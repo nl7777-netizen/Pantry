@@ -3,7 +3,47 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-19 (latest) — Gist sync works with any number of devices (was labelled "2 devices")
+## 2026-12-19 (latest) — Full debug audit: scanner camera leak + danger-zone wipe now really wipes
+
+Debug-audit session. Two real bugs found and fixed; the rest of the harness
+suite was already green and stays green.
+
+- **Barcode scanner camera leak** (commit `5b076b4`) — `scanner.start()` is
+  async: closing the modal while it was pending ran the cleanup `stop()`
+  before start resolved, and the success callback then left the camera
+  stream live with no UI on screen (camera light on). The callback now
+  checks the `cancelled` flag, and `stop()` runs again once start resolves
+  if the modal is already gone.
+- **Danger-zone wipe was a no-op in disguise** (commit `b1356ce`) —
+  `await indexedDB.deleteDatabase(...)` resolved immediately (IDBRequest is
+  event-based, not a promise), so the success toast lied, a Dexie connection
+  in another tab silently blocked the delete, and first-run seeding loaded
+  the demo pantry straight back — "delete everything" looked like it did
+  nothing. `wipeAll` now sets an out-of-band `pantry:wiped` localStorage
+  marker that `seedIfEmpty()` honours (reloaded app stays empty), closes
+  this page's Dexie connection first, and wraps the delete in a promise:
+  `onsuccess` → "All data deleted" toast; `onblocked` → "Wipe queued —
+  close your other Pantry tabs…" toast; `onerror` → real error toast.
+- **New harness** `scripts/verify-wipe.mjs` (commit `8cee939`, **13/13
+  pass**): single-tab wipe (toast, marker, empty DB after reload, no re-seed,
+  no seeded products in the UI) plus the blocked-delete path — a second tab
+  holding a raw PantryDB connection forces `onblocked`, the marker survives,
+  and closing that tab lets the queued delete complete with an empty app.
+
+Debugging notes for future sessions: Dexie 4 **releases IDB connections when
+idle**, so an idle second tab does *not* block a delete (it succeeds in ~2ms)
+— the blocked path only triggers while a window genuinely holds the DB
+(mid-sync write, import, older app version); the harness simulates that with
+a raw held connection. Also: PantryDB's native IDB version **50 is normal** —
+Dexie 4 maps the declared version ×10 (`Math.round(db.verno * 10)`), so
+schema v5 = native 50.
+
+Shipped live as `index-D5X61OVi.js` (markers `pantry:wiped` + "Wipe queued"
+confirmed in the served bundle). Regression: `unit-shopping-repair` all
+pass, `verify-dom` clean, `verify-interactions` 28/28, `verify-sync-errors`
+6/6.
+
+## 2026-12-19 — Gist sync works with any number of devices (was labelled "2 devices")
 
 User asked whether the household Gist sync could be "upped to 3 devices". It
 already could — there is no device cap in the code. The merge
