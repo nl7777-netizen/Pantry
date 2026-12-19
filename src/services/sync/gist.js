@@ -1,4 +1,4 @@
-// Optional household sync via a private GitHub Gist (free, two devices).
+// Optional household sync via a private GitHub Gist (free, any number of devices).
 // Merge strategy: timestamp-based per record (newer `updatedAt` wins),
 // with tombstones so deletions propagate.
 import { db, pruneTombstones, sanitizeZoneState } from '../../db/db.js'

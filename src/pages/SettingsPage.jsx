@@ -406,7 +406,7 @@ function SyncHubForm({ s }) {
             <Github size={16} />
           </span>
           <div>
-            <h2 className="font-bold">GitHub Gist sync <span className="text-xs font-semibold text-ink/40">(free, 2 devices)</span></h2>
+            <h2 className="font-bold">GitHub Gist sync <span className="text-xs font-semibold text-ink/40">(free, any number of devices)</span></h2>
             <p className="text-[11px] text-ink/45">
               Share one <b>private</b> gist between household phones. Token never leaves this browser.
             </p>
@@ -432,7 +432,7 @@ function SyncHubForm({ s }) {
           </p>
         )}
         <label className="block text-xs font-bold text-ink/50">
-          Gist ID <span className="font-normal text-ink/35">(auto-created on first sync — paste here on the 2nd device)</span>
+          Gist ID <span className="font-normal text-ink/35">(auto-created on first sync — paste here on each additional device)</span>
           <input className="field mt-1" value={sync.gistId} onChange={(e) => setSync((x) => ({ ...x, gistId: e.target.value }))} placeholder="e.g. a1b2c3…" />
         </label>
         <div className="flex items-center gap-2">
@@ -450,9 +450,9 @@ function SyncHubForm({ s }) {
         <div className="rounded-xl bg-creamdark/50 p-3 text-[11px] leading-relaxed text-ink/60">
           <b>Setup:</b> GitHub → Settings → Developer settings → Personal access tokens → <b>Tokens (classic)</b> → <b>Generate
           new token (classic)</b>, tick only <b>gist</b> — fine-grained tokens do <b>not</b> support Gist sync. Use <b>Check
-          token</b> to verify before syncing. Create the gist once on device A (Sync now), copy the Gist ID shown here, then
-          enter the same token + Gist ID on device B and hit Sync now. Merges use per-item timestamps (newer wins);
-          deletions propagate for 30 days.
+          token</b> to verify before syncing. Create the gist once on the first device (Sync now), copy the Gist ID shown here, then
+          enter the same token + Gist ID on every additional device — 3rd, 4th, as many as you like — and hit Sync now. Merges use
+          per-item timestamps (newer wins); deletions propagate for 30 days.
         </div>
       </section>
 
