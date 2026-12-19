@@ -32,13 +32,18 @@ export default function BarcodeScanner({ onScan, onClose }) {
           { facingMode: 'environment' },
           { fps: 10, qrbox: { width: 230, height: 150 } },
           (text) => {
-            if (doneRef.current) return
+            if (cancelled || doneRef.current) return
             doneRef.current = true
             stop().catch(() => {})
             onScan?.(text)
           },
           () => {} // per-frame decode misses are normal
         )
+        // The modal may have closed while the camera was still initializing:
+        // the cleanup's stop() ran before the scanner was running (and was
+        // swallowed), so stop it now — otherwise the camera stream stays live
+        // with no UI on screen and the camera light stays on.
+        if (cancelled) stop()
       } catch (e) {
         if (!cancelled) {
           setError(
