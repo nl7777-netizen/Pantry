@@ -10,7 +10,7 @@ import { db, uid } from '../db/db.js'
 import { todayStr, addDays, fmtDate } from '../utils/freshness.js'
 import { UNITS, unitLabel } from '../utils/units.js'
 import { rankCatalog } from '../utils/quickPick.js'
-import { deleteItem } from '../services/inventory.js'
+import { deleteItem, undoDeleteItem } from '../services/inventory.js'
 import { useToast } from './Toast.jsx'
 
 const norm = (s) => String(s || '').toLowerCase().trim()
@@ -161,10 +161,10 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
   }
 
   const remove = async () => {
-    if (!window.confirm(`Delete "${item.name}"?`)) return
+    const prev = { ...item }
     try {
-      await deleteItem(item)
-      toast(`${item.name} deleted`)
+      await deleteItem(prev)
+      toast(`${prev.name} deleted`, { action: { label: 'Undo', fn: () => undoDeleteItem(prev) } })
       onSaved?.()
       onClose()
     } catch (e) {

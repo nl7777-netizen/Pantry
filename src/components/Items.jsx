@@ -3,7 +3,7 @@ import { Minus, Plus, Trash2 } from 'lucide-react'
 import { FoodIcon } from '../data/icons.jsx'
 import { freshness, FRESHNESS_STYLE, fmtDate } from '../utils/freshness.js'
 import { fmtQty } from '../utils/units.js'
-import { changeQty, deleteItem } from '../services/inventory.js'
+import { changeQty, deleteItem, undoDeleteItem } from '../services/inventory.js'
 import { blobUrl } from '../services/image.js'
 import { useToast } from './Toast.jsx'
 import { useUnitsMode } from '../hooks/useUnits.js'
@@ -114,11 +114,11 @@ export function ItemCard({ item, zones = {}, onEdit, onDelete }) {
   const zone = zones[live.zoneId]
 
   const remove = async () => {
-    if (!window.confirm(`Delete "${live.name}" from inventory?`)) return
+    const prev = { ...live }
     try {
-      await deleteItem(live)
-      toast(`${live.name} deleted`)
-      onDelete?.(live)
+      await deleteItem(prev)
+      toast(`${prev.name} deleted`, { action: { label: 'Undo', fn: () => undoDeleteItem(prev) } })
+      onDelete?.(prev)
     } catch (e) {
       toast(`Could not delete: ${e.message}`)
     }
@@ -163,11 +163,11 @@ export function ItemRow({ item, zones = {}, onEdit, onDelete }) {
   const zone = zones[live.zoneId]
 
   const remove = async () => {
-    if (!window.confirm(`Delete "${live.name}" from inventory?`)) return
+    const prev = { ...live }
     try {
-      await deleteItem(live)
-      toast(`${live.name} deleted`)
-      onDelete?.(live)
+      await deleteItem(prev)
+      toast(`${prev.name} deleted`, { action: { label: 'Undo', fn: () => undoDeleteItem(prev) } })
+      onDelete?.(prev)
     } catch (e) {
       toast(`Could not delete: ${e.message}`)
     }
