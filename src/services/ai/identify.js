@@ -6,6 +6,7 @@
 import { db } from '../../db/db.js'
 import { offBarcode, offSearch } from '../offt.js'
 import { callVision, parseJsonLoose, friendlyError, noProviderError, providerOrder } from './providers.js'
+import { safeUrl } from '../../utils/safeUrl.js'
 
 const ZONES = 'fridge, freezer, pantry'
 const ZONE_IDS = new Set(['fridge', 'freezer', 'pantry'])
@@ -108,7 +109,9 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
     storageZone: ZONE_IDS.has(obj.storageZone) ? obj.storageZone : 'pantry',
     shelfLifeUnopenedDays: Number(obj.shelfLifeUnopenedDays) || 30,
     shelfLifeOpenedDays: Number(obj.shelfLifeOpenedDays) || 3,
-    url: obj.url || '',
+    // The model (and OFF enrichment below) can return anything here; only
+    // absolute http(s) URLs survive — SnapFlow renders this as an href.
+    url: safeUrl(obj.url),
     notes: obj.notes || '',
     confidence: Number(obj.confidence) || 0,
   }
@@ -119,7 +122,7 @@ export async function identifyProduct({ image, barcode, settings, onStep = () =>
     const results = await offSearch(`${product.brand} ${product.name}`.trim(), 3)
     const best = results.find((r) => norm(r.name).includes(norm(product.name).slice(0, 12))) || results[0]
     if (best) {
-      if (!product.url) product.url = best.url
+      if (!product.url) product.url = safeUrl(best.url)
       if (!product.packSize && best.packSize) product.packSize = best.packSize
       product.offImage = best.image
       product.source = 'Local AI vision + Open Food Facts'

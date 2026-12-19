@@ -6,6 +6,7 @@ import { FoodIcon } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
 import { todayStr } from '../utils/freshness.js'
 import { UNITS } from '../utils/units.js'
+import { safeUrl } from '../utils/safeUrl.js'
 import IconPicker from '../components/IconPicker.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
@@ -225,6 +226,9 @@ function CatalogEditor({ record, zones, onSaved, onClose }) {
     try {
       await db.catalog.put({
         ...f,
+        // Never persist a non-http(s) product URL (AI responses and synced
+        // rows can carry javascript: payloads into href attributes).
+        url: safeUrl(f.url),
         // `id` is the primary key (not auto-increment): without this every
         // manual "New" product saved with PK '' and overwrote the previous one.
         id: f.id || uid(),

@@ -12,6 +12,7 @@ import { saveCatalogRecord } from '../services/inventory.js'
 import { db, uid } from '../db/db.js'
 import { todayStr } from '../utils/freshness.js'
 import { UNITS } from '../utils/units.js'
+import { safeUrl } from '../utils/safeUrl.js'
 import { useToast } from './Toast.jsx'
 
 const STEPS = {
@@ -354,9 +355,12 @@ export default function SnapFlow({ zones = [], settings, onAdded, onClose }) {
           Shelf life (opened, days)
           <input type="number" min="0" className="field mt-1" value={form.shelfLifeOpenedDays} onChange={(e) => setF('shelfLifeOpenedDays', Number(e.target.value))} />
         </label>
-        {form.url && (
-          <a className="col-span-2 text-xs text-terra-600 underline truncate" href={form.url} target="_blank" rel="noreferrer">
-            {form.url}
+        {/* Render-side guard: catalog rows written before the AI-boundary
+            fix (or synced from an old device) may still carry a javascript:
+            URL — never let it reach href. */}
+        {safeUrl(form.url) && (
+          <a className="col-span-2 text-xs text-terra-600 underline truncate" href={safeUrl(form.url)} target="_blank" rel="noreferrer">
+            {safeUrl(form.url)}
           </a>
         )}
       </div>

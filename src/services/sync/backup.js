@@ -3,6 +3,21 @@ import { db, pruneTombstones, getSettings, setSettings, sanitizeZoneState } from
 import { repairShoppingNames } from '../../db/shoppingRepair.js'
 import { serializeThumbRows, reviveThumbRows } from '../image.js'
 
+/**
+ * Return settings without any credential fields, so backup files never carry
+ * them (files get shared, uploaded, and left in cloud drives). `sync.gistId`
+ * is kept — an identifier, not a secret.
+ */
+function stripSecrets(settings) {
+  if (!settings || typeof settings !== 'object') return {}
+  const { sync = {}, ai = {}, ...rest } = settings
+  const { token: _token, ...syncRest } = sync || {}
+  const { gemini = {}, lm = {}, ...aiRest } = ai || {}
+  const { apiKey: _apiKey, ...geminiRest } = gemini || {}
+  const { key: _key, ...lmRest } = lm || {}
+  return { ...rest, ai: { ...aiRest, gemini: geminiRest, lm: lmRest }, sync: syncRest }
+}
+
 export async function buildExport() {
   const [zones, shelves, catalog, items, shopping, receipts, tombstones] = await Promise.all([
     db.zones.toArray(),
@@ -13,7 +28,9 @@ export async function buildExport() {
     db.receipts.toArray(),
     db.tombstones.toArray(),
   ])
-  const settings = await getSettings()
+  // Credentials are stripped here so exports never contain them; importBackup
+  // also refuses to adopt them, so old files carrying keys stay harmless.
+  const settings = stripSecrets(await getSettings())
   return {
     v: 1,
     app: 'pantry',
@@ -105,12 +122,15 @@ export async function importBackup(file, { merge = true } = {}) {
   })
 
   if (state.settings) {
-    // Never adopt sync credentials from a backup file: an old export would
-    // silently re-point this device at a stale gist/token (or disable sync
-    // outright). setSettings() deep-merges, so omitting `sync` keeps the
-    // device's own sync configuration untouched.
-    const { sync: _ignoredSync, ...settingsWithoutSync } = state.settings
-    await setSettings(settingsWithoutSync)
+    // Never adopt credentials from a backup file: an old export would silently
+    // re-point this device at a stale gist/token (or disable sync outright),
+    // and a borrowed file shouldn't carry someone else's Gemini/LM Studio key.
+    // setSettings() deep-merges, so omitting these keeps the device's own.
+    const { sync: _ignoredSync, ai: aiIn = {}, ...rest } = state.settings
+    const { gemini: geminiIn = {}, lm: lmIn = {}, ...aiRest } = aiIn || {}
+    const { apiKey: _ignoredGeminiKey, ...geminiRest } = geminiIn || {}
+    const { key: _ignoredLmKey, ...lmRest } = lmIn || {}
+    await setSettings({ ...rest, ai: { ...aiRest, gemini: geminiRest, lm: lmRest } })
   }
   return state
 }
