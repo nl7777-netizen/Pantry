@@ -184,9 +184,12 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
               <Trash2 size={15} /> Delete
             </button>
           )}
-          <button className="btn-soft flex-1" onClick={() => setShowSnap(true)}>
-            <Camera size={15} /> Snap & Identify
-          </button>
+          {/* Snap & Identify belongs to adding a product, not editing one. */}
+          {!isEdit && (
+            <button className="btn-soft flex-1" onClick={() => setShowSnap(true)}>
+              <Camera size={15} /> Snap & Identify
+            </button>
+          )}
           <button className="btn-primary flex-1" onClick={save}>
             {isEdit ? 'Save changes' : 'Add to stock'}
           </button>
