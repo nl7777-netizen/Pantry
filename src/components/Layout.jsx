@@ -1,6 +1,8 @@
 import React from 'react'
 import { NavLink } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { Package, ShoppingCart, ChefHat, Settings, Warehouse } from 'lucide-react'
+import { db } from '../db/db.js'
 
 const NAV = [
   { to: '/', label: 'Stock', icon: Package, end: true },
@@ -19,7 +21,23 @@ function Logo() {
   )
 }
 
+/** Icon with an optional pending-count badge (shopping list). */
+function NavIcon({ Icon, size = 18, badge = 0 }) {
+  return (
+    <span className="relative inline-flex">
+      <Icon size={size} />
+      {badge > 0 && (
+        <span className="absolute -top-1.5 -right-2 min-w-[1rem] h-4 px-0.5 rounded-full bg-terra-500 text-white text-[9px] font-bold flex items-center justify-center leading-none">
+          {badge > 99 ? '99+' : badge}
+        </span>
+      )}
+    </span>
+  )
+}
+
 export default function Layout({ children }) {
+  // Unchecked shopping rows, so the badge shows what's actually still to buy.
+  const pending = useLiveQuery(() => db.shopping.filter((s) => !s.checked).count(), []) || 0
   return (
     <div className="min-h-dvh flex flex-col">
       {/* Desktop top bar */}
@@ -38,7 +56,7 @@ export default function Layout({ children }) {
                   `btn px-3.5 py-2 text-sm ${isActive ? 'bg-terra-500 text-white shadow-card' : 'text-ink/60 hover:bg-white'}`
                 }
               >
-                <Icon size={16} />
+                <NavIcon Icon={Icon} size={16} badge={to === '/shopping' ? pending : 0} />
                 {label}
               </NavLink>
             ))}
@@ -87,8 +105,8 @@ export default function Layout({ children }) {
             >
               {({ isActive }) => (
                 <>
-                  <span className={`w-9 h-6 rounded-full flex items-center justify-center transition ${isActive ? 'bg-terra-100' : ''}`}>
-                    <Icon size={18} />
+                  <span className={`relative w-9 h-6 rounded-full flex items-center justify-center transition ${isActive ? 'bg-terra-100' : ''}`}>
+                    <NavIcon Icon={Icon} size={18} badge={to === '/shopping' ? pending : 0} />
                   </span>
                   {label}
                 </>
