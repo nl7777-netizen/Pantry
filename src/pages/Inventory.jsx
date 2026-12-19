@@ -118,14 +118,39 @@ export default function Inventory() {
         </button>
       )}
 
-      {/* Search */}
-      <div className="relative">
-        <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/35" />
-        <input className="field pl-10" placeholder="Search stock…" value={q} onChange={(e) => setQ(e.target.value)} />
+      {/* Search + sort + view toggle — one compact row */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <div className="relative flex-1 min-w-[10rem]">
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/35" />
+          <input className="field pl-10" placeholder="Search stock…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <label className="flex items-center gap-1 text-xs font-bold text-ink/45 shrink-0">
+          <ArrowUpDown size={13} />
+          <span className="sr-only">Sort</span>
+          <select className="field w-auto py-1.5 text-xs" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="recent">Recent</option>
+            <option value="name">A–Z</option>
+            <option value="expiry">Expiry</option>
+          </select>
+        </label>
+        <div className="flex items-center gap-0.5 bg-white rounded-xl p-1 shadow-sm shrink-0">
+          {VIEWS.map(({ id, icon: Icon, label }) => (
+            <button
+              key={id}
+              onClick={() => changeView(id)}
+              aria-pressed={view === id}
+              title={`${label} view`}
+              aria-label={`${label} view`}
+              className={`btn px-2 py-1.5 ${view === id ? 'bg-terra-500 text-white' : 'text-ink/45'}`}
+            >
+              <Icon size={14} />
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Zone chips */}
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
+      {/* Zone + status chips — one scrollable row (status chips toggle off) */}
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 items-center">
         <button className={zoneId === 'all' ? 'chip-on' : 'chip-off'} onClick={() => setZoneId('all')}>
           All ({items.length})
         </button>
@@ -134,41 +159,18 @@ export default function Inventory() {
             {z.name} ({items.filter((i) => i.zoneId === z.id).length})
           </button>
         ))}
-      </div>
-
-      {/* Status filter + sort */}
-      <div className="flex items-center gap-1.5 flex-wrap">
+        <span className="w-px h-4 bg-creamdark shrink-0" aria-hidden="true" />
         {[
-          { id: 'all', label: 'All' },
           { id: 'soon', label: 'Expiring' },
           { id: 'low', label: 'Low' },
           { id: 'out', label: 'Out' },
         ].map((s) => (
-          <button key={s.id} className={status === s.id ? 'chip-on' : 'chip-off'} onClick={() => setStatus(s.id)}>
-            {s.label}
-          </button>
-        ))}
-        <label className="flex items-center gap-1.5 ml-auto text-xs font-bold text-ink/45">
-          <ArrowUpDown size={13} />
-          <select className="field w-auto py-1.5 text-xs" value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="recent">Recently used</option>
-            <option value="name">Name A–Z</option>
-            <option value="expiry">Expiry date</option>
-          </select>
-        </label>
-      </div>
-
-      {/* View toggle — tiles or list */}
-      <div className="flex items-center gap-1 bg-white rounded-xl p-1 w-fit shadow-sm">
-        {VIEWS.map(({ id, icon: Icon, label }) => (
           <button
-            key={id}
-            onClick={() => changeView(id)}
-            aria-pressed={view === id}
-            title={`${label} view`}
-            className={`btn px-3 py-1.5 text-xs ${view === id ? 'bg-terra-500 text-white' : 'text-ink/50'}`}
+            key={s.id}
+            className={status === s.id ? 'chip-on' : 'chip-off'}
+            onClick={() => setStatus(status === s.id ? 'all' : s.id)}
           >
-            <Icon size={14} /> {label}
+            {s.label}
           </button>
         ))}
       </div>
