@@ -128,8 +128,7 @@ export async function restockPurchased() {
       const zoneId = cat?.zone || s.zoneId || 'pantry'
       const iconId = cat?.iconId || s.iconId || matchIcon(s.name, cat?.category) || 'box'
       const unit = cat?.unit || s.unit || 'pcs'
-      await db.items.add({
-        id: uid(),
+      await upsertStockRow({
         catalogId: s.catalogId || null,
         name: s.name,
         iconId,
@@ -217,8 +216,7 @@ export async function addReceiptLinesToStock(lines, zoneId = 'pantry') {
     for (const l of lines || []) {
       if (!l.name) continue
       const cat = await findCatalogByName(l.name)
-      await db.items.add({
-        id: uid(),
+      await upsertStockRow({
         catalogId: cat?.id || null,
         name: cat?.name || l.name,
         iconId: cat?.iconId || matchIcon(l.name, cat?.category) || 'box',
@@ -242,6 +240,47 @@ export async function addReceiptLinesToStock(lines, zoneId = 'pantry') {
     }
   })
   return added
+}
+
+/** Find the stock row a new add should merge into (same product). */
+async function findStockMatch(catalogId, name, unit) {
+  if (catalogId) {
+    const byCat = await db.items.filter((i) => i.catalogId === catalogId).first()
+    if (byCat) return byCat
+  }
+  const n = norm(name)
+  if (!n) return null
+  return (await db.items.filter((i) => norm(i.name) === n && i.unit === unit).first()) || null
+}
+
+/**
+ * Add stock, merging into an existing row for the same product instead of
+ * stacking duplicate tiles. The merged row sums the quantity and keeps the
+ * later expiry date. Returns the stored row plus a `merged` flag.
+ */
+export async function upsertStockRow(fields) {
+  const existing = await findStockMatch(fields.catalogId, fields.name, fields.unit)
+  if (existing) {
+    const patch = {
+      qty: roundQty(Number(existing.qty || 0) + Number(fields.qty || 0)),
+      purchaseDate: fields.purchaseDate || existing.purchaseDate || todayStr(0),
+      updatedAt: Date.now(),
+    }
+    const cur = existing.expiryDate || ''
+    const next = fields.expiryDate || ''
+    if (next > cur) patch.expiryDate = next
+    await db.items.update(existing.id, patch)
+    return { ...existing, ...patch, merged: true }
+  }
+  const row = { ...fields, id: uid() }
+  await db.items.add(row)
+  return { ...row, merged: false }
+}
+
+/** Reverse a deleteItem() — re-insert the row and drop its tombstone. */
+export async function undoDeleteItem(item) {
+  await db.tombstones.delete(item.id)
+  await db.items.put(item)
 }
 
 /** Add receipt lines to the shopping list (deduped). Returns lines processed. */
