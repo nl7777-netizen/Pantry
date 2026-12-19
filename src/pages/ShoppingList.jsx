@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Check, ShoppingCart, Trash2, Sparkles, PackageCheck, Receipt, PackagePlus, Camera } from 'lucide-react'
+import { Plus, Check, ShoppingCart, Trash2, Sparkles, PackageCheck, Receipt, PackagePlus, Camera, Eraser } from 'lucide-react'
 import { db, uid, getSettings } from '../db/db.js'
 import { FoodIcon } from '../data/icons.jsx'
 import { matchIcon } from '../data/iconMatcher.js'
@@ -77,8 +77,18 @@ export default function ShoppingList() {
   }
 
   const remove = async (s) => {
+    const snap = { ...s }
     await db.tombstones.put({ id: s.id, coll: 'shopping', at: Date.now() })
     await db.shopping.delete(s.id)
+    toast(`${snap.name} removed`, {
+      action: {
+        label: 'Undo',
+        fn: async () => {
+          await db.tombstones.delete(s.id)
+          await db.shopping.put(snap)
+        },
+      },
+    })
   }
 
   const restock = async () => {
@@ -118,9 +128,38 @@ export default function ShoppingList() {
   }
 
   const deleteReceipt = async (r) => {
-    if (!window.confirm(`Delete receipt “${r.store}”?`)) return
+    const snap = { ...r }
     await db.tombstones.put({ id: r.id, coll: 'receipts', at: Date.now() })
     await db.receipts.delete(r.id)
+    toast(`Receipt “${r.store}” deleted`, {
+      action: {
+        label: 'Undo',
+        fn: async () => {
+          await db.tombstones.delete(r.id)
+          await db.receipts.put(snap)
+        },
+      },
+    })
+  }
+
+  /** Remove all checked rows in one go — undoable like every other delete. */
+  const clearPurchased = async () => {
+    if (!checked.length) return
+    const snap = checked.map((s) => ({ ...s }))
+    const at = Date.now()
+    await db.transaction('rw', [db.shopping, db.tombstones], async () => {
+      await db.tombstones.bulkPut(snap.map((s) => ({ id: s.id, coll: 'shopping', at })))
+      await db.shopping.bulkDelete(snap.map((s) => s.id))
+    })
+    toast(`Cleared ${snap.length} purchased item${snap.length > 1 ? 's' : ''}`, {
+      action: {
+        label: 'Undo',
+        fn: async () => {
+          await db.shopping.bulkPut(snap)
+          await db.tombstones.bulkDelete(snap.map((s) => s.id))
+        },
+      },
+    })
   }
 
   return (
@@ -132,12 +171,15 @@ export default function ShoppingList() {
             {unchecked.length} to buy{checked.length ? ` · ${checked.length} purchased` : ''}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap justify-end">
           <button className="btn-soft" onClick={() => setShowReceipt(true)}>
             <Receipt size={16} /> Scan receipt
           </button>
           <button className="btn-primary" disabled={!checked.length} onClick={restock}>
             <PackageCheck size={16} /> Restock purchased
+          </button>
+          <button className="btn-soft" disabled={!checked.length} onClick={clearPurchased}>
+            <Eraser size={16} /> Clear purchased
           </button>
         </div>
       </div>
