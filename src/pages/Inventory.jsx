@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Search, Camera, LayoutGrid, List, Zap, Clock, Receipt, ArrowUpDown } from 'lucide-react'
 import { db } from '../db/db.js'
@@ -212,15 +212,37 @@ export default function Inventory() {
 /** Batch entry / quick restock: tap frequently-bought catalog items to restock them. */
 function BatchMode({ zones, onDone, onClose }) {
   const toast = useToast()
-  const catalog = useLiveQuery(() => db.catalog.orderBy('lastUsed').reverse().limit(40).toArray(), []) || []
+  // Snapshot the catalog ONCE when the modal opens. A live query ordered by
+  // `lastUsed` reshuffles the grid after every tap (restock bumps lastUsed),
+  // so tiles slid out from under the finger mid-session and taps landed on the
+  // wrong product. The DB still records lastUsed for future sessions.
+  const [catalog, setCatalog] = useState([])
+  useEffect(() => {
+    let live = true
+    db.catalog
+      .orderBy('lastUsed')
+      .reverse()
+      .limit(40)
+      .toArray()
+      .then((rows) => {
+        if (live) setCatalog(rows)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
   const [added, setAdded] = useState({})
   // Synchronous mirror of `added`: reading state inside restock() races with
   // the awaits below, so two rapid taps on the same item both saw 0 and the
   // badge/total undercounted. The ref is updated right after each write.
   const addedRef = useRef({})
+  // Writes are chained so rapid taps on the same item cannot interleave the
+  // read-then-write inside upsertStockRow() and silently drop a tap.
+  const writeChain = useRef(Promise.resolve())
   const zoneMap = Object.fromEntries(zones.map((z) => [z.id, z]))
 
-  const restock = async (c) => {
+  const writeRestock = async (c) => {
     const row = await upsertStockRow({
       catalogId: c.id,
       name: c.name,
@@ -240,14 +262,20 @@ function BatchMode({ zones, onDone, onClose }) {
       updatedAt: Date.now(),
     })
     await db.catalog.update(c.id, { lastUsed: Date.now() })
-    const n = (addedRef.current[c.id] || 0) + 1
-    addedRef.current = { ...addedRef.current, [c.id]: n }
-    setAdded(addedRef.current)
     toast(
       row.merged
         ? `${c.name} → now ${row.qty} ${row.unit}`
         : `${c.name} → ${zoneMap[c.zone]?.name || 'Pantry'}`
     )
+  }
+
+  const restock = (c) => {
+    const n = (addedRef.current[c.id] || 0) + 1
+    addedRef.current = { ...addedRef.current, [c.id]: n }
+    setAdded(addedRef.current)
+    writeChain.current = writeChain.current
+      .then(() => writeRestock(c))
+      .catch((e) => toast(`Could not restock ${c.name}: ${e.message}`))
   }
 
   const total = Object.values(added).reduce((a, b) => a + b, 0)
