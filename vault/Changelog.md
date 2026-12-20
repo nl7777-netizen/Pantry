@@ -25,7 +25,8 @@ Two user-reported UI fixes, both shipped live:
   JS exceptions; new race test `.dsh-debug/review/batch-race.mjs` (badge reads
   3 after three instant taps on one tile, grid order frozen, stock delta
   exactly +3) passes 4/4; screenshots in `.dsh-debug/review/shots-now/`.
-- Live bundle verified (hash change + code marker).
+- Live bundle verified: `index-CihSmBf_.js` (hash change + both markers —
+  "Could not restock" present, `line-clamp-2` gone).
 
 ## 2026-12-20 — Shopping list add input predicts catalog products
 
