@@ -130,27 +130,30 @@ export function ItemCard({ item, zones = {}, onEdit, onDelete }) {
         <button onClick={() => onEdit?.(live)} className="shrink-0" aria-label={`Edit ${live.name}`}>
           <Thumb item={live} size={48} />
         </button>
-        <div className="min-w-0 flex-1">
-          <button onClick={() => onEdit?.(live)} className="text-left block w-full min-w-0">
-            <p className="font-bold text-sm leading-tight line-clamp-2">{live.name}</p>
-          </button>
-          <p className="text-[11px] text-ink/45 truncate">
-            {zone?.name || '—'}
-            {live.price != null && live.price > 0 && <span className="text-ink/60 font-semibold"> · ${live.price}</span>}
-          </p>
-          <div className="mt-1 flex items-center gap-1">
-            <FreshnessBadge item={live} />
-            {live.opened && live.qty > 0 && (
-              <span className="text-[10px] font-bold text-amber-700 bg-amber-50 rounded-full px-1.5 py-0.5">opened</span>
-            )}
-          </div>
-        </div>
+        {/* Name stays on ONE line (ellipsised; full name in title) so long
+            product names never wrap into the trash button's space. */}
+        <button
+          onClick={() => onEdit?.(live)}
+          className="min-w-0 flex-1 text-left"
+          title={live.name}
+        >
+          <p className="font-bold text-sm leading-tight truncate">{live.name}</p>
+        </button>
         <button onClick={remove} className="text-ink/25 hover:text-red-500 shrink-0" aria-label="Delete item">
           <Trash2 size={15} />
         </button>
       </div>
-      <div className="flex items-center justify-between">
-        <QtyControls item={live} onUpdated={setLive} />
+      {/* The qty number sits on its own second line, directly under the name. */}
+      <QtyControls item={live} onUpdated={setLive} />
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[11px] text-ink/45 truncate">
+          {zone?.name || '—'}
+          {live.price != null && live.price > 0 && <span className="text-ink/60 font-semibold"> · ${live.price}</span>}
+        </span>
+        <FreshnessBadge item={live} />
+        {live.opened && live.qty > 0 && (
+          <span className="text-[10px] font-bold text-amber-700 bg-amber-50 rounded-full px-1.5 py-0.5">opened</span>
+        )}
       </div>
     </div>
   )
