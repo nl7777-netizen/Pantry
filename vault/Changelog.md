@@ -3,7 +3,31 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-20 (latest) — Shopping list add input predicts catalog products
+## 2026-12-20 (latest) — Stock tile layout + batch restock reliability
+
+Two user-reported UI fixes, both shipped live:
+
+- **Stock tiles** (`469bd6d`): product names now stay on **one line**
+  (ellipsised, full name in the `title` tooltip) instead of wrapping to two
+  and shoving the controls around; the qty number with its −/+ stepper sits on
+  its **own second line** directly under the name, with zone/price and the
+  freshness badge on a third line.
+- **Batch restock modal** (`d49e990`): two real bugs. (1) The catalog grid was
+  a live query ordered by `lastUsed`, so every tap reshuffled the grid
+  mid-session — the tapped tile jumped to the top and neighbours slid under
+  the finger, so taps landed on the wrong product. The catalog is now
+  snapshotted once when the modal opens (`lastUsed` is still written for
+  future sessions). (2) Rapid taps on the same tile raced the read-then-write
+  inside `upsertStockRow` and silently dropped taps; writes now chain through
+  a promise queue and the tap counter updates synchronously, so N fast taps
+  add exactly N.
+- Verified: **36/36** `scripts/verify-interactions.mjs` tests pass with zero
+  JS exceptions; new race test `.dsh-debug/review/batch-race.mjs` (badge reads
+  3 after three instant taps on one tile, grid order frozen, stock delta
+  exactly +3) passes 4/4; screenshots in `.dsh-debug/review/shots-now/`.
+- Live bundle verified (hash change + code marker).
+
+## 2026-12-20 — Shopping list add input predicts catalog products
 
 The shopping list's "Add to list…" field got the same smart catalog dropdown
 as the pantry add form: typing ranks the catalog with the same `rankCatalog`
