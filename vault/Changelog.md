@@ -3,7 +3,36 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-20 (latest) — Stock tile layout + batch restock reliability
+## 2026-12-26 (latest) — Gist sync fixed for large households (900 KiB truncation)
+
+User report: "the GitHub Gist sync token doesn't save my data and sync it
+across my devices as it should be." The token was never the problem — it is
+persisted correctly. The root cause, confirmed empirically against the API:
+**GitHub truncates any Gist file's `content` at exactly 921,600 bytes.**
+`GET /gists/{id}` returns JSON cut mid-string with `truncated: true`; the full
+text lives only at `file.raw_url`, which the browser cannot fetch with the
+token (CORS preflight rejects Authorization there). Any household whose
+payload (items + base64 thumbnails) passed 900 KiB had every device's pull
+throw on truncated JSON — cross-device sync failed forever.
+
+- **Fix** (`774a03e`): payloads over 800 KiB are split into numbered chunk
+  files (`pantry-sync.000.json`, …), each cut only on code-point boundaries;
+  small payloads keep the legacy single-file layout, so older app versions
+  and small households are unaffected. Pull reassembles chunks in order;
+  push nulls every stale sync file in the same atomic PATCH. A truncated
+  legacy Gist is recovered through the anonymous `raw_url` when possible;
+  when not, guarded recovery re-pushes this device's data with a warning
+  toast. Remote content that exists but cannot be parsed is a hard error —
+  the push is refused so no device overwrites data it could not read.
+  Merging also tolerates remote states missing `tombstones`.
+- **Verification**: extended `scripts/verify-sync-errors.mjs` (headless
+  Chrome + mocked GitHub API) — **11/11 scenarios** pass, including a 1.4 MB
+  payload chunked into two ≤800 KiB files, chunked pull + merge + stale-chunk
+  deletion, truncation recovery via `raw_url`, and the corrupt-content guard.
+- Live bundle verified: `index-xNx3AUO5.js` (hash change + markers "The
+  household Gist is corrupt" and `pantry-sync.` present).
+
+## 2026-12-20 — Stock tile layout + batch restock reliability
 
 Two user-reported UI fixes, both shipped live:
 
