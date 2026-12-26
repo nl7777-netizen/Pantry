@@ -16,6 +16,12 @@
 // synced item/catalog thumbnails pushed the payload past 900 KiB). The fix:
 // split larger payloads into numbered chunk files, each well under the cap,
 // and handle legacy truncated gists via guarded recovery (readRemoteState).
+// A gist can also hold BOTH layouts at once while the household mixes app
+// versions: an older build can only write (and only read) the single-file
+// layout, so its records land in pantry-sync.json next to chunk files. Every
+// readable payload is therefore merged — per record, last-write-wins — and
+// never dropped: ignoring one layout would let the push delete the file that
+// holds the other device's only copy of its records.
 import { db, pruneTombstones, sanitizeZoneState } from '../../db/db.js'
 import { repairShoppingNames } from '../../db/shoppingRepair.js'
 import { serializeThumbRows, reviveThumbRows } from '../image.js'
@@ -192,6 +198,30 @@ function mergeCollections(local, remote, coll) {
   return out
 }
 
+/**
+ * Merge one remote state into a local (or intermediate) state: per-collection
+ * last-write-wins (see mergeCollections) plus the tombstone union. Chained
+ * over every readable gist payload, then folded with this device's own state,
+ * so a gist holding both layouts (chunks + a legacy single file written by an
+ * older app version) contributes all of its records instead of one.
+ */
+function mergeStates(a, b) {
+  return {
+    v: 1,
+    app: 'pantry',
+    at: Date.now(),
+    data: {
+      zones: mergeCollections(a.data, b.data, 'zones'),
+      shelves: mergeCollections(a.data, b.data, 'shelves'),
+      catalog: mergeCollections(a.data, b.data, 'catalog'),
+      items: mergeCollections(a.data, b.data, 'items'),
+      shopping: mergeCollections(a.data, b.data, 'shopping'),
+      receipts: mergeCollections(a.data, b.data, 'receipts'),
+      tombstones: [...(a.data.tombstones || []), ...(b.data.tombstones || []).filter((t) => !(a.data.tombstones || []).some((x) => x.id === t.id && x.coll === t.coll))],
+    },
+  }
+}
+
 // ─────────────────────────── Payload chunking ───────────────────────────
 // GitHub's API truncates any gist file over 921,600 bytes in its `content`
 // field (verified empirically; see header). The full content lives only at
@@ -283,18 +313,32 @@ const CORRUPT_MSG =
 
 /**
  * Read the household state from a gist object. Returns
- * { fileNames, remote, truncatedLegacy }:
+ * { fileNames, remotes, truncatedLegacy }:
  *  • chunk files (this app's layout) are reassembled in order, then parsed once;
- *  • the legacy single file is parsed normally;
+ *  • the legacy single file is parsed normally — and is read EVEN WHEN chunk
+ *    files also exist: a device still running an older app version can only
+ *    write pantry-sync.json (it cannot parse chunks), and a push that ignored
+ *    that layout would delete the file and lose those records for good. Every
+ *    readable payload is returned; the caller merges them all;
  *  • a file GitHub truncated (over 900 KiB) cannot be read through the API by
  *    ANY device — we try the anonymous raw_url read, and if that fails we flag
  *    truncatedLegacy so the caller can run guarded recovery;
  *  • content that exists but cannot be parsed is corruption: throwing here is
- *    what stops a later push from overwriting data this device could not read.
+ *    what stops a later push from overwriting data this device could not read
+ *    — unless another layout already yielded readable state, in which case the
+ *    unread file is stale garbage the push deletes.
  */
 async function readRemoteState(gist) {
   const files = gist.files || {}
   const fileNames = Object.keys(files)
+  const remotes = []
+  let truncatedLegacy = false
+
+  // Only genuine pantry payloads with a data section are remote state;
+  // anything else under these names is ignored, never merged or trusted.
+  const accept = (parsed) => {
+    if (parsed && parsed.app === 'pantry' && parsed.data) remotes.push(parsed)
+  }
   const chunkNames = fileNames.filter((n) => CHUNK_RE.test(n)).sort()
   if (chunkNames.length) {
     let text = ''
@@ -315,20 +359,22 @@ async function readRemoteState(gist) {
       }
       text += content
     }
-    let remote
     try {
-      remote = JSON.parse(text)
+      accept(JSON.parse(text))
     } catch {
       throw new Error(CORRUPT_MSG)
     }
-    return { fileNames, remote: remote?.app === 'pantry' ? remote : null }
   }
-  const file = fileNames.includes(FILE_NAME)
+  // The single-file layout. With chunk files present, only FILE_NAME itself
+  // counts — the first-file fallback below would otherwise pick up a chunk.
+  const file = chunkNames.length
     ? files[FILE_NAME]
-    : fileNames.length
-      ? files[fileNames[0]]
-      : null
-  if (!file) return { fileNames, remote: null }
+    : fileNames.includes(FILE_NAME)
+      ? files[FILE_NAME]
+      : fileNames.length
+        ? files[fileNames[0]] // gists created by older versions
+        : null
+  if (!file) return { fileNames, remotes, truncatedLegacy }
   if (file.truncated) {
     // Over GitHub's 900 KiB API cap: unreadable through the API by every
     // device. Try the anonymous raw_url read (the only full-content channel);
@@ -337,22 +383,26 @@ async function readRemoteState(gist) {
     const full = await fetchFullContent(file)
     if (full != null) {
       try {
-        const remote = JSON.parse(full)
-        return { fileNames, remote: remote?.app === 'pantry' ? remote : null }
+        accept(JSON.parse(full))
       } catch {
         /* full content also unreadable as JSON — fall through to recovery */
       }
     }
-    return { fileNames, remote: null, truncatedLegacy: true }
+    // Recovery only matters when NO layout yielded readable state; if the
+    // chunks parsed fine, the truncated legacy file is unreachable garbage
+    // this push deletes.
+    if (!remotes.length) truncatedLegacy = true
+    return { fileNames, remotes, truncatedLegacy }
   }
-  if (!file.content) return { fileNames, remote: null } // empty file: nothing stored yet
-  let remote
+  if (!file.content) return { fileNames, remotes, truncatedLegacy } // empty file: nothing stored yet
   try {
-    remote = JSON.parse(file.content)
+    accept(JSON.parse(file.content))
   } catch {
-    throw new Error(CORRUPT_MSG)
+    // Corrupt single file: fatal only when it is the only state we have —
+    // pushing over unreadable content could destroy the household's data.
+    if (!remotes.length) throw new Error(CORRUPT_MSG)
   }
-  return { fileNames, remote: remote?.app === 'pantry' ? remote : null }
+  return { fileNames, remotes, truncatedLegacy }
 }
 
 /**
@@ -376,7 +426,7 @@ export async function syncNow(settings, onStep = () => {}) {
   }
 
   onStep('pull')
-  let remote = null
+  let remotes = []
   let gistId = savedGistId
   let fileNames = []
   let truncatedLegacy = false
@@ -385,14 +435,16 @@ export async function syncNow(settings, onStep = () => {}) {
   if (gistId) {
     try {
       const gist = await gh(`${API}/gists/${gistId}`, {}, token)
-      // Chunk files when present, else the single pantry-sync.json (or, for
-      // gists created by older versions, the first file). readRemoteState also
-      // flags gists whose file GitHub truncated at the 900 KiB API cap —
-      // JSON.parse on that truncated JSON used to throw on every device and
-      // silently break cross-device sync forever.
+      // Every readable payload in the gist: chunk files when present, plus the
+      // single pantry-sync.json (or, for gists created by older versions, the
+      // first file) — a gist can hold both layouts at once while the household
+      // mixes app versions, and each holds records the other lacks.
+      // readRemoteState also flags gists whose file GitHub truncated at the
+      // 900 KiB API cap — JSON.parse on that truncated JSON used to throw on
+      // every device and silently break cross-device sync forever.
       const read = await readRemoteState(gist)
       fileNames = read.fileNames
-      remote = read.remote
+      remotes = read.remotes
       truncatedLegacy = !!read.truncatedLegacy
     } catch (e) {
       // Never silently recreate: if this gist is not visible to this token
@@ -410,22 +462,12 @@ export async function syncNow(settings, onStep = () => {}) {
 
   const local = await gatherLocal()
   let merged = local
-  if (remote) {
+  if (remotes.length) {
     onStep('merge')
-    merged = {
-      v: 1,
-      app: 'pantry',
-      at: Date.now(),
-      data: {
-        zones: mergeCollections(local.data, remote.data, 'zones'),
-        shelves: mergeCollections(local.data, remote.data, 'shelves'),
-        catalog: mergeCollections(local.data, remote.data, 'catalog'),
-        items: mergeCollections(local.data, remote.data, 'items'),
-        shopping: mergeCollections(local.data, remote.data, 'shopping'),
-        receipts: mergeCollections(local.data, remote.data, 'receipts'),
-        tombstones: [...(local.data.tombstones || []), ...(remote.data.tombstones || []).filter((t) => !(local.data.tombstones || []).some((x) => x.id === t.id && x.coll === t.coll))],
-      },
-    }
+    // Fold each readable payload in turn; per-record last-write-wins with
+    // tombstones respected throughout, so rows from the chunk layout and the
+    // legacy layout both survive into the merged state.
+    for (const remote of remotes) merged = mergeStates(merged, remote)
   }
   // The app only has three zones: whatever the gist (or this device) held,
   // drop leftovers and tombstone them so the deletion propagates to other

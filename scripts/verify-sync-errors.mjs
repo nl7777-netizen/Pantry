@@ -34,6 +34,16 @@
 //  10. Truncated gist whose raw_url read succeeds (public gist) → full remote
 //     recovered and merged normally, no warning.
 //  11. Corrupt remote content → hard error, NO push (data-loss guard).
+//  12. Shopping-list round-trip: rows seeded on this device (the exact shape
+//     ensureShoppingEntry writes) survive push → pull → merge → apply and
+//     come back visible through the same createdAt index the ShoppingList UI
+//     queries — a row that loses createdAt in transit is invisible even when
+//     the store holds it.
+//  13. Mixed-layout gist — chunk files AND a readable legacy pantry-sync.json
+//     in the same gist (what a household with mixed app versions looks like,
+//     since an older build can only write the single file): both layouts
+//     merge, no device's records are dropped, and the push converges the gist
+//     to one file, deleting the stale chunks in the same revision.
 
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -362,6 +372,86 @@ const setRawFullState = `
   ] } })
 `
 
+// Shopping-list fixtures: rows in the exact shape ensureShoppingEntry writes
+// (createdAt present — the ShoppingList UI queries db.shopping.orderBy(
+// 'createdAt'), so a row that loses createdAt during sync is invisible in the
+// app even when the store holds it).
+const seedShopping = (rows) => idb(`
+  await new Promise((res, rej) => {
+    const tx = dbx.transaction('shopping', 'readwrite')
+    const store = tx.objectStore('shopping')
+    for (const r of ${JSON.stringify(rows)}) store.put(r)
+    tx.oncomplete = res
+    tx.onerror = () => rej(tx.error)
+  })
+  return 'seeded'
+`)
+
+const clearShopping = idb(`
+  await new Promise((res, rej) => {
+    const tx = dbx.transaction('shopping', 'readwrite')
+    tx.objectStore('shopping').clear()
+    tx.oncomplete = res
+    tx.onerror = () => rej(tx.error)
+  })
+  return 'cleared'
+`)
+
+// Rows as the shopping UI sees them: the createdAt index, the same query as
+// ShoppingList.jsx — proves rows are visible to the app, not merely stored.
+const shoppingIdsByCreatedAt = idb(`
+  const rows = await new Promise((res, rej) => {
+    const rq = dbx.transaction('shopping').objectStore('shopping').index('createdAt').getAll()
+    rq.onsuccess = () => res(rq.result)
+    rq.onerror = () => rej(rq.error)
+  })
+  return JSON.stringify(rows.map((r) => r.id).sort())
+`)
+
+const shoppingCount = idb(`
+  return await new Promise((res, rej) => {
+    const rq = dbx.transaction('shopping').objectStore('shopping').count()
+    rq.onsuccess = () => res(rq.result)
+    rq.onerror = () => rej(rq.error)
+  })
+`)
+
+// A gist holding BOTH layouts at once — chunk files plus a readable legacy
+// pantry-sync.json — what a household with mixed app versions looks like:
+// the older build can only write (and only read) the single file. The chunk
+// payload carries an item; the legacy payload carries a shopping row. A read
+// that looks at only one layout loses the other side's records on the next
+// push, which deletes the unread file.
+const setMixedLayoutGist = `
+  const now = Date.now()
+  const chunkState = { app: 'pantry', v: 1, at: now - 100000, data: { items: [
+    { id: 'mixed-chunk-item-1', name: 'Mixed Chunk Item', zoneId: 'pantry', catalogId: null,
+      qty: 1, unit: 'pcs', iconId: 'box', tint: '', updatedAt: now - 100000 },
+  ] } }
+  const legacyState = { app: 'pantry', v: 1, at: now, data: { shopping: [
+    { id: 'mixed-legacy-shop-1', catalogId: null, name: 'Legacy Shopping Row', qty: 3, unit: 'pcs',
+      iconId: 'box', tint: '', category: 'other', zoneId: 'pantry', checked: false, auto: false,
+      createdAt: now, updatedAt: now },
+  ] } }
+  const ct = JSON.stringify(chunkState)
+  const mid = Math.floor(ct.length / 2)
+  const f = (name, content) => ({ filename: name, content, truncated: false, raw_url: '' })
+  window.__mock.gist = { id: 'mixed1234567890abcdef1234567890', files: {
+    'pantry-sync.000.json': f('pantry-sync.000.json', ct.slice(0, mid)),
+    'pantry-sync.001.json': f('pantry-sync.001.json', ct.slice(mid)),
+    'pantry-sync.json': f('pantry-sync.json', JSON.stringify(legacyState)),
+  } }
+`
+
+// Shopping ids currently inside one file of the mock gist (parse + extract).
+const gistFileShoppingIds = (name) => `(() => {
+  const f = window.__mock.gist && window.__mock.gist.files[${JSON.stringify(name)}]
+  if (!f) return 'missing'
+  try { const o = JSON.parse(f.content)
+    return JSON.stringify(((o.data || {}).shopping || []).map((r) => r.id).sort())
+  } catch { return 'invalid-json' }
+})()`
+
 async function waitSyncIdle(client, timeoutMs = 30000) {
   const t0 = Date.now()
   while (Date.now() - t0 < timeoutMs) {
@@ -645,6 +735,86 @@ try {
     record('11. corrupt remote content → hard error, no push, local data untouched',
       pass,
       pass ? 'guard verified' : `r=${r.ok}(${r.why}); writes=${writes.length}; raw=${rawTried}; intact=${localIntact}`)
+  }
+
+  /* 12. Shopping-list round-trip: rows seeded on this device (the exact shape
+     ensureShoppingEntry writes) are pushed, then — after a local wipe that
+     simulates the other device — pulled back, merged and applied, and visible
+     through the same createdAt index the ShoppingList UI queries. This is the
+     user-reported symptom: the phone's shopping list never appearing on the
+     computer. It exercises the full path (gather → push → pull → merge →
+     apply → UI index), not just the store. */
+  {
+    await client.evalJs(setGistId(''))
+    await client.evalJs(dismissToasts)
+    await client.evalJs(`(() => { const m = window.__mock; m.mode = 'chunk'; m.log = []; m.writes = []; m.gist = null; m.rawFull = null; return 'ok' })()`)
+    // Drop the first-launch demo rows (seedIfEmpty planted Coffee Beans /
+    // Sourdough Bread / Lemons with UUID ids) so the round-trip set is exactly
+    // the rows seeded below. The demo rows round-trip fine, but they make
+    // exact-match assertions nondeterministic; the seed never re-runs
+    // (settings.seeded stays true), so the table is stable from here on.
+    await client.evalJs(clearShopping)
+    const now = Date.now()
+    await client.evalJsAsync(seedShopping([
+      { id: 'shop-phone-1', catalogId: null, name: 'Phone Milk', qty: 2, unit: 'L', iconId: 'box', tint: '', category: 'dairy', zoneId: 'pantry', checked: false, auto: false, createdAt: now },
+      { id: 'shop-phone-2', catalogId: null, name: 'Phone Eggs', qty: 6, unit: 'pcs', iconId: 'box', tint: '', category: 'dairy', zoneId: 'pantry', checked: true, auto: false, createdAt: now - 60000, updatedAt: now - 30000 },
+    ]))
+    const rA = await runSyncScenario(client, 'chunk', 'Synced ✓')
+    const pushedIds = await client.evalJs(gistFileShoppingIds('pantry-sync.json'))
+    // Simulate the phone side wiping its list, then pull it back.
+    await client.evalJs(dismissToasts)
+    await client.evalJs(clearShopping)
+    const rB = await runSyncScenario(client, 'chunk', 'Synced ✓')
+    const idsBack = await client.evalJsAsync(shoppingIdsByCreatedAt)
+    const countBack = await client.evalJsAsync(shoppingCount)
+    const gistIds = await client.evalJs(gistFileShoppingIds('pantry-sync.json'))
+    const pass = rA.ok && rB.ok && pushedIds === '["shop-phone-1","shop-phone-2"]' &&
+      idsBack === '["shop-phone-1","shop-phone-2"]' && countBack === 2 &&
+      gistIds === '["shop-phone-1","shop-phone-2"]'
+    record('12. shopping rows round-trip push→pull→apply, visible via createdAt index',
+      pass,
+      pass ? '2 rows back in IDB + gist' :
+      `rA=${rA.ok}(${rA.why}); rB=${rB.ok}(${rB.why}); pushed=${pushedIds}; ids=${idsBack}; count=${countBack}; gist=${gistIds}`)
+  }
+
+  /* 13. Mixed-layout gist — the cross-device bug class this fix closes: the
+     gist holds chunk files AND a readable legacy pantry-sync.json, which is
+     what a household with mixed app versions looks like (an older build can
+     only write the single file). Both layouts must merge — every record from
+     both — and the push must converge the gist to a single file, deleting
+     the stale chunks in the same revision. The pre-fix code read only the
+     chunks here and never looked at the legacy file; the next push deleted
+     it, silently losing the old device's records. */
+  {
+    await client.evalJs(setGistId('mixed1234567890abcdef1234567890'))
+    await client.evalJs(dismissToasts)
+    const r = await runMockScenario(client, `
+      window.__mock.mode = 'chunk'
+      window.__mock.log = []
+      window.__mock.writes = []
+      window.__mock.rawFull = null
+      ${setMixedLayoutGist}
+    `, 'Synced ✓')
+    const names = JSON.parse((await client.evalJs(mockGistNames)) || 'null')
+    const writes = JSON.parse((await client.evalJs(mockWritesMeta)) || '[]')
+    const last = writes[writes.length - 1] || {}
+    const chunkItem = await client.evalJsAsync(getItemName('mixed-chunk-item-1'))
+    const ids = await client.evalJsAsync(shoppingIdsByCreatedAt)
+    const count = await client.evalJsAsync(shoppingCount)
+    const gistIds = await client.evalJs(gistFileShoppingIds('pantry-sync.json'))
+    const pass = r.ok &&
+      Array.isArray(names) && names.length === 1 && names[0] === 'pantry-sync.json' &&
+      last.method === 'PATCH' &&
+      (last.nulls || []).includes('pantry-sync.000.json') &&
+      (last.nulls || []).includes('pantry-sync.001.json') &&
+      chunkItem === 'Mixed Chunk Item' &&
+      ids === '["mixed-legacy-shop-1","shop-phone-1","shop-phone-2"]' &&
+      count === 3 &&
+      gistIds === '["mixed-legacy-shop-1","shop-phone-1","shop-phone-2"]'
+    record('13. mixed-layout gist: chunks + legacy both merged; gist converges to one file',
+      pass,
+      pass ? 'both layouts merged; stale chunks deleted' :
+      `r=${r.ok}(${r.why}); names=${JSON.stringify(names)}; last=${JSON.stringify(last)}; item=${chunkItem}; ids=${ids}; count=${count}; gist=${gistIds}`)
   }
 } catch (e) {
   record('harness', false, e.message)
