@@ -44,6 +44,14 @@
 //     since an older build can only write the single file): both layouts
 //     merge, no device's records are dropped, and the push converges the gist
 //     to one file, deleting the stale chunks in the same revision.
+//  14. Fine-grained token (github_pat_…) → exact pre-flight rejection with
+//     ZERO network calls (GitHub's token page defaults to fine-grained, so
+//     pasting one was the most common path into the generic "invalid token"
+//     message); the same pre-flight guards the "Check token" button.
+//  15. Wire-level token integrity: every api.github.com request carries the
+//     stored token verbatim ("Bearer <token>", trimmed, unencoded) — proof
+//     the app sends exactly what was pasted, so a 401 always means the token
+//     itself, never a mangled copy.
 
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -116,7 +124,7 @@ async function launchChrome() {
 
 const STUB = `(() => {
   const realFetch = window.fetch.bind(window)
-  window.__mock = { mode: 'ok', log: [], writes: [], gist: null, rawFull: null }
+  window.__mock = { mode: 'ok', log: [], authLog: [], writes: [], gist: null, rawFull: null }
   const json = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } })
   const gistFile = (name, content) => ({ filename: name, content, truncated: false, raw_url: 'https://gist.githubusercontent.com/raw/' + name })
   // GitHub gist semantics: a files entry sets the file's content; a null entry
@@ -145,6 +153,10 @@ const STUB = `(() => {
     const m = window.__mock
     const method = ((opts && opts.method) || 'GET').toUpperCase()
     m.log.push(method + ' ' + u)
+    // Wire-level record of the Authorization header every api.github.com
+    // request carries — scenario 15 asserts it is the stored token verbatim.
+    const hdr = (opts && opts.headers) || {}
+    m.authLog.push({ method, u, auth: hdr.Authorization || hdr.authorization || null })
     const isUser = method === 'GET' && u.endsWith('/user')
     const isGistCreate = method === 'POST' && u.endsWith('/gists')
     const isGistGet = method === 'GET' && u.includes('/gists/')
@@ -236,6 +248,7 @@ const syncIdle = `(() => {
 
 const bodyText = 'document.body.innerText'
 const mockLog = 'JSON.stringify(window.__mock.log)'
+const mockAuthLog = 'JSON.stringify(window.__mock.authLog)'
 
 // ── chunking / truncation-recovery helpers (scenarios 7–11) ──────────────
 
@@ -464,7 +477,7 @@ async function waitSyncIdle(client, timeoutMs = 30000) {
 // Clean slate → set mock mode → wait idle → click → poll for the needle.
 async function runSyncScenario(client, mode, needle) {
   await client.evalJs(dismissToasts)
-  await client.evalJs(`window.__mock.mode = ${JSON.stringify(mode)}; window.__mock.log = []; 'ok'`)
+  await client.evalJs(`window.__mock.mode = ${JSON.stringify(mode)}; window.__mock.log = []; window.__mock.authLog = []; 'ok'`)
   await waitSyncIdle(client)
   const clickRes = await client.evalJs(clickButton('Sync now'))
   if (clickRes !== 'clicked') return { ok: false, why: 'click: ' + clickRes }
@@ -815,6 +828,65 @@ try {
       pass,
       pass ? 'both layouts merged; stale chunks deleted' :
       `r=${r.ok}(${r.why}); names=${JSON.stringify(names)}; last=${JSON.stringify(last)}; item=${chunkItem}; ids=${ids}; count=${count}; gist=${gistIds}`)
+  }
+
+  /* 14. Fine-grained token (github_pat_…) → exact pre-flight rejection with
+      ZERO network calls. GitHub's token page defaults to fine-grained, so
+      pasting one was the most common path into the old generic "invalid
+      token" message; the app now names the problem before any fetch — and
+      the same pre-flight guards the "Check token" button. */
+  {
+    await client.evalJs(dismissToasts)
+    await client.evalJs(`(() => { const m = window.__mock; m.mode = 'ok'; m.log = []; m.authLog = []; return 'ok' })()`)
+    const set = await client.evalJs(setToken('github_pat_11FAKE0123456789abcdefghijklmnopqrstuvwxyzABCD'))
+    if (set !== 'set') throw new Error('token input not found: ' + set)
+    await sleep(300)
+    const clickRes = await client.evalJs(clickButton('Sync now'))
+    if (clickRes !== 'clicked') throw new Error('Sync now not clickable: ' + clickRes)
+    let syncMsg = false
+    const t0 = Date.now()
+    while (Date.now() - t0 < 15000) {
+      if ((await client.evalJs(bodyText)).includes('fine-grained GitHub token')) { syncMsg = true; break }
+      await sleep(300)
+    }
+    await waitSyncIdle(client)
+    await client.evalJs(dismissToasts) // the sync toast must not fake the check result
+    const clickCheck = await client.evalJs(clickButton('Check token'))
+    let checkMsg = false
+    const t1 = Date.now()
+    while (Date.now() - t1 < 15000) {
+      if ((await client.evalJs(bodyText)).includes('fine-grained GitHub token')) { checkMsg = true; break }
+      await sleep(300)
+    }
+    const log = JSON.parse((await client.evalJs(mockLog)) || '[]')
+    const authLog = JSON.parse((await client.evalJs(mockAuthLog)) || '[]')
+    const pass = syncMsg && checkMsg && clickCheck === 'clicked' && log.length === 0 && authLog.length === 0
+    record('14. fine-grained token (github_pat_) → pre-flight rejection, zero API calls',
+      pass,
+      pass ? 'sync + check-token both refused before any fetch' :
+      `syncMsg=${syncMsg}; checkMsg=${checkMsg}(${clickCheck}); apiCalls=${log.length}; authCalls=${authLog.length}`)
+  }
+
+  /* 15. Wire-level token integrity: every api.github.com request a successful
+      sync makes must carry the stored token verbatim — "Bearer <token>",
+      trimmed, unencoded, identical on the /user check and the gist write.
+      Guards against any future storage/serialization layer mangling the
+      token between paste and header: GitHub answers a mangled token with the
+      very 401 users see when their paste was wrong, so this is the wire-level
+      proof that the app sends exactly what was stored. */
+  {
+    await client.evalJs(setToken('ghp_verifyFakeToken000')) // restore the classic token after 14
+    await client.evalJs(setGistId('')) // force the create path (mode 'ok' has no gist-GET handler)
+    await sleep(300)
+    const r = await runSyncScenario(client, 'ok', 'Synced ✓')
+    const authLog = JSON.parse((await client.evalJs(mockAuthLog)) || '[]')
+    const expected = 'Bearer ghp_verifyFakeToken000'
+    const allExact = authLog.length > 0 && authLog.every((e) => e.auth === expected)
+    const sawUser = authLog.some((e) => e.u.endsWith('/user'))
+    const sawGistWrite = authLog.some((e) => e.method !== 'GET' && e.u.includes('/gists'))
+    record('15. every API request carries the stored token verbatim (Bearer …)',
+      r.ok && allExact && sawUser && sawGistWrite,
+      r.ok ? `n=${authLog.length}; exact=${allExact}; user=${sawUser}; write=${sawGistWrite}` : r.why)
   }
 } catch (e) {
   record('harness', false, e.message)

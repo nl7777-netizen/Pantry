@@ -96,13 +96,31 @@ function isTimeout(e) {
   return /did not respond within/.test(String(e?.message || e))
 }
 
+// Fine-grained PATs (github_pat_…) cannot touch Gists at all — GitHub's own
+// docs are explicit — yet the generic 401/404 wording used to send users in
+// circles about an "invalid" token that was in fact the wrong *type*. Catch
+// the prefix client-side, before any network call, and name the problem.
+// Classic PATs (ghp_…, and the older raw 40-char tokens) skip this check and
+// still get the authoritative answer from the API.
+const FINE_GRAINED_PREFIX = 'github_pat_'
+const fineGrainedError = () =>
+  new Error(`This is a fine-grained GitHub token — those cannot use Gist sync at all. ${GIST_TOKEN_FIX}`)
+
 // GET /user answers for any valid classic token (scopes or not) and rejects
 // invalid/expired/revoked ones with 401 — a precise, early answer.
-function tokenError(e) {
+function tokenError(e, token = '') {
   if (isTimeout(e)) return e
+  // Fingerprint of what was actually sent — prefix and length only, never the
+  // body. It separates "the paste went wrong" (wrong prefix, or a length that
+  // is not 40 — GitHub shows a classic token only once, so an incomplete
+  // copy is common) from "GitHub genuinely rejects this token".
+  const sent = token
+    ? ` The app sent: "${token.slice(0, 4)}…" (${token.length} chars) — a classic token starts "ghp_" and is 40 chars.`
+    : ''
   if (e?.ghStatus === 401)
     return new Error(
-      'GitHub rejected this token — it is invalid, expired, or revoked. Generate a new classic token and paste it again. ' +
+      `GitHub rejected this token — it is invalid, expired, or revoked.${sent}` +
+        ` If the fingerprint above is not the token you just pasted, recopy it in full (GitHub shows a classic token only once, right after generating it). ` +
         GIST_TOKEN_FIX
     )
   return new Error(`GitHub could not verify this token (${e?.message || e}). ${GIST_TOKEN_FIX}`)
@@ -114,11 +132,12 @@ function tokenError(e) {
 export async function verifyToken(rawToken) {
   const token = String(rawToken || '').trim()
   if (!token) throw new Error('Paste your GitHub token first.')
+  if (token.startsWith(FINE_GRAINED_PREFIX)) throw fineGrainedError()
   try {
     const me = await gh(`${API}/user`, {}, token)
     return { login: me.login || '' }
   } catch (e) {
-    throw tokenError(e)
+    throw tokenError(e, token)
   }
 }
 
@@ -412,6 +431,7 @@ async function readRemoteState(gist) {
 export async function syncNow(settings, onStep = () => {}) {
   const token = String(settings.sync.token || '').trim()
   if (!token) throw new Error('Add a GitHub Personal Access Token first (Settings → Household Sync)')
+  if (token.startsWith(FINE_GRAINED_PREFIX)) throw fineGrainedError()
   const savedGistId = normalizeGistId(settings.sync.gistId)
 
   // Verify the token up front so a bad token gets a precise message before any
@@ -422,7 +442,7 @@ export async function syncNow(settings, onStep = () => {}) {
   try {
     login = (await gh(`${API}/user`, {}, token)).login || ''
   } catch (e) {
-    throw tokenError(e)
+    throw tokenError(e, token)
   }
 
   onStep('pull')
@@ -532,7 +552,7 @@ export async function syncNow(settings, onStep = () => {}) {
       )
     } catch (e) {
       if (isTimeout(e)) throw e
-      if (e?.ghStatus === 401) throw tokenError(e)
+      if (e?.ghStatus === 401) throw tokenError(e, token)
       if (e?.ghStatus === 403 || e?.ghStatus === 404)
         throw new Error(
           `GitHub refused to create the household gist (${e.message}). This token cannot use Gists. ${GIST_TOKEN_FIX}`
@@ -554,7 +574,7 @@ export async function syncNow(settings, onStep = () => {}) {
       )
     } catch (e) {
       if (isTimeout(e)) throw e
-      if (e?.ghStatus === 401) throw tokenError(e)
+      if (e?.ghStatus === 401) throw tokenError(e, token)
       if (e?.ghStatus === 403 || e?.ghStatus === 404)
         throw new Error(
           `The household Gist "${gistId}" could not be updated (${e.message}) — it may have been deleted, or this token lost access to it. If it was deleted on purpose, clear the Gist ID field and sync to create a new one. ${GIST_TOKEN_FIX}`
