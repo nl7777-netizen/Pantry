@@ -1,11 +1,32 @@
 // Optional household sync via a private GitHub Gist (free, any number of devices).
 // Merge strategy: timestamp-based per record (newer `updatedAt` wins),
 // with tombstones so deletions propagate.
+//
+// GitHub's REST API truncates gist file `content` at exactly 921,600 bytes
+// (900 KiB) and sets `truncated: true` — verified empirically against a
+// public gist with a 3.3 MB file (content cut mid-line at exactly that
+// length). The full content is only reachable via `file.raw_url`, but
+// gist.githubusercontent.com refuses the browser's CORS preflight when the
+// request carries an Authorization header (OPTIONS → 403, no
+// Access-Control-Allow-Headers), so a PRIVATE gist can only be read through
+// api.github.com. A payload over the cap was therefore unreadable by every
+// device — JSON.parse on truncated JSON threw on each pull, and because
+// syncNow pulls before pushing, sync silently failed forever on all devices
+// (the reported cross-device sync bug; photo-heavy households hit it once
+// synced item/catalog thumbnails pushed the payload past 900 KiB). The fix:
+// split larger payloads into numbered chunk files, each well under the cap,
+// and handle legacy truncated gists via guarded recovery (readRemoteState).
 import { db, pruneTombstones, sanitizeZoneState } from '../../db/db.js'
 import { repairShoppingNames } from '../../db/shoppingRepair.js'
 import { serializeThumbRows, reviveThumbRows } from '../image.js'
 
 const FILE_NAME = 'pantry-sync.json'
+// Chunk layout: pantry-sync.000.json, pantry-sync.001.json, … — zero-padded so
+// lexicographic order is numeric order. Up to 1000 chunks ≈ 800 MB of pantry.
+const CHUNK_PREFIX = 'pantry-sync.'
+const CHUNK_RE = /^pantry-sync\.(\d{3,})\.json$/
+// 819,200 bytes leaves a ~100 KiB margin under GitHub's 921,600-byte cap.
+const MAX_CHUNK_BYTES = 800 * 1024
 const API = 'https://api.github.com'
 
 async function gh(url, opts = {}, token) {
@@ -136,8 +157,12 @@ async function gatherLocal() {
 }
 
 function mergeCollections(local, remote, coll) {
-  const localTomb = new Set(local.tombstones.filter((t) => t.coll === coll).map((t) => t.id))
-  const remoteTomb = new Set(remote.tombstones.filter((t) => t.coll === coll).map((t) => t.id))
+  // A remote state from an older app version or a hand-edited gist may lack
+  // tombstones (or a collection); treat missing as empty instead of throwing
+  // an opaque "Cannot read properties of undefined" that kills sync on every
+  // device — the same class of silent failure as the truncation bug.
+  const localTomb = new Set((local.tombstones || []).filter((t) => t.coll === coll).map((t) => t.id))
+  const remoteTomb = new Set((remote.tombstones || []).filter((t) => t.coll === coll).map((t) => t.id))
   const byId = (arr) => {
     const m = new Map()
     for (const r of arr) m.set(r.id, r)
@@ -167,9 +192,172 @@ function mergeCollections(local, remote, coll) {
   return out
 }
 
+// ─────────────────────────── Payload chunking ───────────────────────────
+// GitHub's API truncates any gist file over 921,600 bytes in its `content`
+// field (verified empirically; see header). The full content lives only at
+// file.raw_url, which the browser cannot fetch with the token (CORS
+// preflight 403s Authorization there), so a private gist over the cap is
+// unreadable by every device. Splitting the payload into chunk files — each
+// written through the same api.github.com channel, each well under the cap —
+// keeps any number of devices able to read the whole payload back.
+
+function chunkName(i) {
+  return `${CHUNK_PREFIX}${String(i).padStart(3, '0')}.json`
+}
+
+function isSyncFileName(name) {
+  return name === FILE_NAME || CHUNK_RE.test(name)
+}
+
+/**
+ * Split `text` into pieces whose UTF-8 encoding is each ≤ maxBytes, cutting
+ * only on code-point boundaries — a cut inside a surrogate pair would be
+ * re-encoded as U+FFFD and corrupt the reassembled JSON. JSON payloads are
+ * mostly ASCII (keys, base64 thumbs), so the fast path keeps this cheap even
+ * for megabyte payloads.
+ */
+function chunkStringByBytes(text, maxBytes) {
+  const enc = new TextEncoder()
+  if (enc.encode(text).length <= maxBytes) return [text]
+  const chunks = []
+  let cur = ''
+  let curBytes = 0
+  for (const ch of text) {
+    const b = ch.charCodeAt(0) < 128 ? 1 : enc.encode(ch).length
+    if (curBytes + b > maxBytes) {
+      chunks.push(cur)
+      cur = ''
+      curBytes = 0
+    }
+    cur += ch
+    curBytes += b
+  }
+  if (cur) chunks.push(cur)
+  return chunks
+}
+
+/**
+ * Build the gist `files` map for a create/update: the payload as ONE file when
+ * it fits (backwards compatible with older app versions and small households),
+ * otherwise numbered chunks — and `null` for every stale sync file so old
+ * chunks can never be concatenated back into the payload. GitHub deletes a
+ * gist file whose entry is set to null, and one POST/PATCH applies the whole
+ * map atomically as a single revision. Files that are not ours are untouched.
+ */
+function buildGistFiles(text, existingNames = []) {
+  const chunks = chunkStringByBytes(text, MAX_CHUNK_BYTES)
+  const files = {}
+  const names = new Set()
+  chunks.forEach((content, i) => {
+    const name = chunks.length === 1 ? FILE_NAME : chunkName(i)
+    files[name] = { content }
+    names.add(name)
+  })
+  for (const old of existingNames) {
+    if (isSyncFileName(old) && !names.has(old)) files[old] = null
+  }
+  return files
+}
+
+/**
+ * Full content of a gist file the API truncated. raw_url is the only channel
+ * GitHub offers, but it is anonymous-only in practice — the browser cannot
+ * send the token there — so this works for public gists and 404s for private
+ * ones. Never throws; callers must not bet data integrity on it succeeding.
+ */
+async function fetchFullContent(file) {
+  try {
+    const res = await fetch(file.raw_url)
+    if (!res.ok) return null
+    return await res.text()
+  } catch {
+    return null
+  }
+}
+
+const CORRUPT_MSG =
+  'The household Gist is corrupt — its contents are not valid JSON, so no device can read them. ' +
+  'Your data on this device is safe and will NOT be overwritten. To recover: sync from a device ' +
+  'that still has your pantry data, or clear the Gist ID field and sync to start a fresh Gist, or ' +
+  'restore from a JSON backup.'
+
+/**
+ * Read the household state from a gist object. Returns
+ * { fileNames, remote, truncatedLegacy }:
+ *  • chunk files (this app's layout) are reassembled in order, then parsed once;
+ *  • the legacy single file is parsed normally;
+ *  • a file GitHub truncated (over 900 KiB) cannot be read through the API by
+ *    ANY device — we try the anonymous raw_url read, and if that fails we flag
+ *    truncatedLegacy so the caller can run guarded recovery;
+ *  • content that exists but cannot be parsed is corruption: throwing here is
+ *    what stops a later push from overwriting data this device could not read.
+ */
+async function readRemoteState(gist) {
+  const files = gist.files || {}
+  const fileNames = Object.keys(files)
+  const chunkNames = fileNames.filter((n) => CHUNK_RE.test(n)).sort()
+  if (chunkNames.length) {
+    let text = ''
+    for (const name of chunkNames) {
+      const f = files[name] || {}
+      let content = f.content || ''
+      if (f.truncated) {
+        // Chunks are kept well under the cap, so this should never happen —
+        // but a truncated chunk would silently corrupt the reassembly, so try
+        // the full content and fail loudly rather than push over it.
+        const full = await fetchFullContent(f)
+        if (full == null)
+          throw new Error(
+            `GitHub truncated the sync chunk "${name}" and its full content cannot be fetched — sync stopped to protect your data. ` +
+              'Delete the Gist on github.com, clear the Gist ID field, and sync to start fresh.'
+          )
+        content = full
+      }
+      text += content
+    }
+    let remote
+    try {
+      remote = JSON.parse(text)
+    } catch {
+      throw new Error(CORRUPT_MSG)
+    }
+    return { fileNames, remote: remote?.app === 'pantry' ? remote : null }
+  }
+  const file = fileNames.includes(FILE_NAME)
+    ? files[FILE_NAME]
+    : fileNames.length
+      ? files[fileNames[0]]
+      : null
+  if (!file) return { fileNames, remote: null }
+  if (file.truncated) {
+    // Over GitHub's 900 KiB API cap: unreadable through the API by every
+    // device. Try the anonymous raw_url read (the only full-content channel);
+    // if that fails, flag for guarded recovery instead of stranding the
+    // household with a permanent "sync failed".
+    const full = await fetchFullContent(file)
+    if (full != null) {
+      try {
+        const remote = JSON.parse(full)
+        return { fileNames, remote: remote?.app === 'pantry' ? remote : null }
+      } catch {
+        /* full content also unreadable as JSON — fall through to recovery */
+      }
+    }
+    return { fileNames, remote: null, truncatedLegacy: true }
+  }
+  if (!file.content) return { fileNames, remote: null } // empty file: nothing stored yet
+  let remote
+  try {
+    remote = JSON.parse(file.content)
+  } catch {
+    throw new Error(CORRUPT_MSG)
+  }
+  return { fileNames, remote: remote?.app === 'pantry' ? remote : null }
+}
+
 /**
  * Sync now: pull the household gist, merge, push the merged state back.
- * @returns {Promise<{gistId: string, at: number, counts: object}>}
+ * @returns {Promise<{gistId: string, at: number, counts: object, recovered: boolean}>}
  */
 export async function syncNow(settings, onStep = () => {}) {
   const token = String(settings.sync.token || '').trim()
@@ -190,13 +378,22 @@ export async function syncNow(settings, onStep = () => {}) {
   onStep('pull')
   let remote = null
   let gistId = savedGistId
+  let fileNames = []
+  let truncatedLegacy = false
+  let recovered = false
 
   if (gistId) {
     try {
       const gist = await gh(`${API}/gists/${gistId}`, {}, token)
-      const file = (Object.values(gist.files) || []).find((f) => f.filename === FILE_NAME) || Object.values(gist.files)[0]
-      if (file?.content) remote = JSON.parse(file.content)
-      if (remote?.app !== 'pantry') remote = null
+      // Chunk files when present, else the single pantry-sync.json (or, for
+      // gists created by older versions, the first file). readRemoteState also
+      // flags gists whose file GitHub truncated at the 900 KiB API cap —
+      // JSON.parse on that truncated JSON used to throw on every device and
+      // silently break cross-device sync forever.
+      const read = await readRemoteState(gist)
+      fileNames = read.fileNames
+      remote = read.remote
+      truncatedLegacy = !!read.truncatedLegacy
     } catch (e) {
       // Never silently recreate: if this gist is not visible to this token
       // (deleted, another GitHub account, mistyped ID), creating a fresh gist
@@ -226,7 +423,7 @@ export async function syncNow(settings, onStep = () => {}) {
         items: mergeCollections(local.data, remote.data, 'items'),
         shopping: mergeCollections(local.data, remote.data, 'shopping'),
         receipts: mergeCollections(local.data, remote.data, 'receipts'),
-        tombstones: [...local.data.tombstones, ...remote.data.tombstones.filter((t) => !local.data.tombstones.some((x) => x.id === t.id && x.coll === t.coll))],
+        tombstones: [...(local.data.tombstones || []), ...(remote.data.tombstones || []).filter((t) => !(local.data.tombstones || []).some((x) => x.id === t.id && x.coll === t.coll))],
       },
     }
   }
@@ -247,7 +444,35 @@ export async function syncNow(settings, onStep = () => {}) {
   const tombCutoff = Date.now() - 30 * 86400000
   merged.data.tombstones = merged.data.tombstones.filter((t) => (t.at || 0) > tombCutoff)
 
+  // Guarded recovery for a legacy truncated gist (see readRemoteState): the
+  // remote file is over GitHub's 900 KiB API read cap, so NO device can read
+  // it back — failing hard would strand the household with a permanent
+  // "sync failed". Re-push this device's data as chunks (the stale file is
+  // deleted in the same atomic revision), but ONLY when this device actually
+  // holds data; an empty device must never overwrite an unreadable remote.
+  // Records that existed only in the unreadable remote are lost only if no
+  // device still holds them; any device that does will re-merge them on its
+  // next sync (per-record last-write-wins).
+  if (truncatedLegacy) {
+    const hasLocalData =
+      local.data.items.length || local.data.catalog.length ||
+      local.data.shopping.length || local.data.receipts.length
+    if (!hasLocalData) {
+      throw new Error(
+        `The household Gist "${gistId}" is larger than GitHub's 900 KB API read limit, so no device can read it back, ` +
+          'and this device has no data to restore it with. Sync first from a device that still has your pantry data ' +
+          '(it will replace the unreadable Gist), or delete the Gist on github.com and clear the Gist ID field here to start fresh.'
+      )
+    }
+    recovered = true
+  }
+
   onStep('push')
+  const payload = JSON.stringify(merged)
+  // Split the payload into chunk files when it exceeds the cap, so GitHub's
+  // 921,600-byte per-file truncation can never bite what we write; stale sync
+  // files are deleted in the same atomic revision (see buildGistFiles).
+  const files = buildGistFiles(payload, gistId ? fileNames : [])
   if (!gistId) {
     let created
     try {
@@ -258,7 +483,7 @@ export async function syncNow(settings, onStep = () => {}) {
           body: JSON.stringify({
             description: 'Home Pantry household sync (private)',
             public: false,
-            files: { [FILE_NAME]: { content: JSON.stringify(merged) } },
+            files,
           }),
         },
         token
@@ -281,9 +506,7 @@ export async function syncNow(settings, onStep = () => {}) {
           // GitHub docs specify PATCH for updating a gist; POST is not a
           // documented update verb on this route.
           method: 'PATCH',
-          body: JSON.stringify({
-            files: { [FILE_NAME]: { content: JSON.stringify(merged) } },
-          }),
+          body: JSON.stringify({ files }),
         },
         token
       )
@@ -320,5 +543,5 @@ export async function syncNow(settings, onStep = () => {}) {
     await pruneTombstones()
   })
 
-  return { gistId, at: Date.now(), counts: merged.data, login }
+  return { gistId, at: Date.now(), counts: merged.data, login, recovered }
 }

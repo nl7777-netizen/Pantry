@@ -375,7 +375,17 @@ function SyncHubForm({ s }) {
       // user saved token/gist edits while the sync was running.
       const persisted = await getSettings()
       await setSettings({ sync: { ...persisted.sync, gistId: res.gistId, lastSyncAt: res.at } })
-      toast(`Synced ✓ — ${res.counts.items.length} items, ${res.counts.catalog.length} products${res.login ? ` · ${res.login}` : ''}`)
+      // `recovered` = the gist's old single file was over GitHub's 900 KiB API
+      // read cap and unreadable on every device; this device's data was
+      // re-pushed to it as chunks. Worth telling the user, because records
+      // that existed only in the unreadable remote (and on no other device)
+      // are not in this push.
+      toast(
+        res.recovered
+          ? 'Synced ✓ — heads-up: the Gist file GitHub held was too large for its API to read back (900 KB limit), so this device\'s data was re-pushed to it. Other devices can now sync normally.'
+          : `Synced ✓ — ${res.counts.items.length} items, ${res.counts.catalog.length} products${res.login ? ` · ${res.login}` : ''}`,
+        res.recovered ? { timeout: 9000 } : undefined
+      )
     } catch (e) {
       toast(`Sync failed: ${friendlyError(e)}`)
     } finally {

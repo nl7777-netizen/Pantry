@@ -18,6 +18,22 @@
 //  5. "Check token" button verifies independently (401 → rejected; 200 →
 //     "Token OK — GitHub account: …").
 //  6. Setup instructions warn that fine-grained tokens do not support Gists.
+//
+// Chunking / truncation-recovery scenarios (the cross-device sync fix):
+//
+//  7. Payload over GitHub's 921,600-byte single-file cap → split into chunk
+//     files each ≤800 KB; a chunked gist is pulled back, reassembled, merged
+//     and re-pushed as chunks.
+//  8. Gist holding chunk files → reassembled and merged; the push replaces
+//     them with a single small file and deletes the stale chunks in the same
+//     atomic revision.
+//  9. Legacy truncated gist (over the 900 KiB API read cap, unreadable by
+//     every device) → raw_url attempted, this device's data re-pushed, the
+//     stale file replaced, recovery warning shown (instead of a permanent
+//     "sync failed").
+//  10. Truncated gist whose raw_url read succeeds (public gist) → full remote
+//     recovered and merged normally, no warning.
+//  11. Corrupt remote content → hard error, NO push (data-loss guard).
 
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -56,7 +72,15 @@ async function connect(wsUrl) {
     if (r.error) throw new Error(r.error.message)
     return r.result?.result?.value
   }
-  return { send, evalJs, close: () => ws.close() }
+  // For scripts that return a promise (direct IndexedDB access).
+  const evalJsAsync = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    if (r.error) throw new Error(r.error.message)
+    if (r.exceptionDetails)
+      throw new Error('page exception: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text))
+    return r.result?.result?.value
+  }
+  return { send, evalJs, evalJsAsync, close: () => ws.close() }
 }
 
 async function launchChrome() {
@@ -82,10 +106,31 @@ async function launchChrome() {
 
 const STUB = `(() => {
   const realFetch = window.fetch.bind(window)
-  window.__mock = { mode: 'ok', log: [] }
+  window.__mock = { mode: 'ok', log: [], writes: [], gist: null, rawFull: null }
   const json = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } })
+  const gistFile = (name, content) => ({ filename: name, content, truncated: false, raw_url: 'https://gist.githubusercontent.com/raw/' + name })
+  // GitHub gist semantics: a files entry sets the file's content; a null entry
+  // deletes the file. One POST/PATCH applies the whole map atomically.
+  const applyFiles = (body) => {
+    if (!window.__mock.gist) window.__mock.gist = { id: 'mocked0000000000000000000000000000000000', files: {} }
+    for (const [name, f] of Object.entries((body && body.files) || {})) {
+      if (f == null) delete window.__mock.gist.files[name]
+      else window.__mock.gist.files[name] = gistFile(name, f.content)
+    }
+  }
   window.fetch = async (url, opts) => {
     const u = String(url)
+    // gist.githubusercontent.com is the raw-content channel. In the real
+    // endpoint the browser can only reach it anonymously (its CORS preflight
+    // 403s any request carrying Authorization), so the stub mirrors that:
+    // m.rawFull set → public gist (full content reachable), null → private
+    // (404). The app must never bet data integrity on this succeeding.
+    if (u.includes('gist.githubusercontent.com')) {
+      const m0 = window.__mock
+      m0.log.push('GET ' + u)
+      if (m0.rawFull != null) return new Response(m0.rawFull, { status: 200 })
+      return json({ message: 'Not Found' }, 404)
+    }
     if (!u.includes('api.github.com')) return realFetch(url, opts)
     const m = window.__mock
     const method = ((opts && opts.method) || 'GET').toUpperCase()
@@ -111,6 +156,31 @@ const STUB = `(() => {
     if (m.mode === 'stale') {
       if (isUser) return json({ login: 'testuser' })
       if (isGistGet) return json({ message: 'Not Found' }, 404)
+    }
+    if (m.mode === 'chunk' || m.mode === 'trunc' || m.mode === 'truncraw' || m.mode === 'corrupt') {
+      // Stateful in-memory gist (minus GitHub's 900 KiB truncation, which is
+      // what these scenarios test against). GET returns whatever the scenario
+      // fixture — or an earlier sync in this run — left in m.gist; POST/PATCH
+      // apply the files map exactly like the real API and record it in
+      // m.writes for assertions.
+      if (isUser) return json({ login: 'testuser' })
+      if (isGistCreate) {
+        const body = JSON.parse(opts.body || '{}')
+        m.writes.push({ method: 'POST', files: body.files || {} })
+        applyFiles(body)
+        return json({ id: window.__mock.gist.id }, 201)
+      }
+      if (isGistGet) {
+        if (!m.gist) return json({ message: 'Not Found' }, 404)
+        return json({ id: m.gist.id, files: m.gist.files })
+      }
+      if (isGistPatch) {
+        if (!m.gist) return json({ message: 'Not Found' }, 404)
+        const body = JSON.parse(opts.body || '{}')
+        m.writes.push({ method: 'PATCH', files: body.files || {} })
+        applyFiles(body)
+        return json({ id: m.gist.id })
+      }
     }
     return json({ message: 'unmocked call: ' + method + ' ' + u }, 500)
   }
@@ -157,6 +227,141 @@ const syncIdle = `(() => {
 const bodyText = 'document.body.innerText'
 const mockLog = 'JSON.stringify(window.__mock.log)'
 
+// ── chunking / truncation-recovery helpers (scenarios 7–11) ──────────────
+
+// Same native-setter trick as setToken, for the Gist ID field.
+const setGistId = (value) => `(() => {
+  const inp = [...document.querySelectorAll('input')].find(i => (i.placeholder || '').startsWith('e.g. a1b2'))
+  if (!inp) return 'NOT FOUND'
+  const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+  set.call(inp, ${JSON.stringify(value)})
+  inp.dispatchEvent(new Event('input', { bubbles: true }))
+  return 'set'
+})()`
+
+// Direct IndexedDB access (the app's Dexie connection stays usable — opening
+// the same DB without a version change just adds a connection).
+const idb = (body) => `(async () => {
+  const dbx = await new Promise((res, rej) => {
+    const rq = indexedDB.open('PantryDB')
+    rq.onsuccess = () => res(rq.result)
+    rq.onerror = () => rej(rq.error)
+  })
+  try {
+${body}
+  } finally {
+    dbx.close()
+  }
+})()`
+
+// Seed n items with ~32 KB base64 thumbnails: 45 × 32 KB ≈ 1.4 MB, past
+// GitHub's 921,600-byte single-file cap — the payload size that broke
+// cross-device sync for photo-heavy households.
+const seedBigItems = (n, thumbChars) => idb(`
+  const now = Date.now()
+  const thumb = 'data:image/jpeg;base64,' + 'A'.repeat(${thumbChars})
+  const rows = []
+  for (let i = 0; i < ${n}; i++) {
+    rows.push({ id: 'seed-big-' + i, catalogId: null, zoneId: 'pantry', shelfId: null,
+      name: 'Bulk item ' + i, qty: 1, unit: 'pcs', iconId: 'box', tint: '',
+      expiryDate: '', updatedAt: now + i, thumb })
+  }
+  await new Promise((res, rej) => {
+    const tx = dbx.transaction('items', 'readwrite')
+    const store = tx.objectStore('items')
+    for (const r of rows) store.put(r) // raw IDB has no bulkPut (that is Dexie)
+    tx.oncomplete = res
+    tx.onerror = () => rej(tx.error)
+  })
+  return await new Promise((res, rej) => {
+    const rq = dbx.transaction('items').objectStore('items').count()
+    rq.onsuccess = () => res(rq.result)
+    rq.onerror = () => rej(rq.error)
+  })
+`)
+
+const countItems = idb(`
+  return await new Promise((res, rej) => {
+    const rq = dbx.transaction('items').objectStore('items').count()
+    rq.onsuccess = () => res(rq.result)
+    rq.onerror = () => rej(rq.error)
+  })
+`)
+
+const clearItems = idb(`
+  await new Promise((res, rej) => {
+    const tx = dbx.transaction('items', 'readwrite')
+    tx.objectStore('items').clear()
+    tx.oncomplete = res
+    tx.onerror = () => rej(tx.error)
+  })
+  return 'cleared'
+`)
+
+const getItemName = (id) => idb(`
+  const row = await new Promise((res, rej) => {
+    const rq = dbx.transaction('items').objectStore('items').get(${JSON.stringify(id)})
+    rq.onsuccess = () => res(rq.result)
+    rq.onerror = () => rej(rq.error)
+  })
+  return row ? row.name : null
+`)
+
+const mockWritesMeta = `JSON.stringify(window.__mock.writes.map(w => ({
+  method: w.method,
+  names: Object.keys(w.files),
+  nulls: Object.entries(w.files).filter(([, v]) => v == null).map(([k]) => k),
+})))`
+const mockGistNames = `JSON.stringify(window.__mock.gist ? Object.keys(window.__mock.gist.files) : null)`
+const mockGistMaxBytes = `(() => {
+  if (!window.__mock.gist) return -1
+  const enc = new TextEncoder()
+  let max = 0
+  for (const f of Object.values(window.__mock.gist.files)) max = Math.max(max, enc.encode(f.content).length)
+  return max
+})()`
+const mockGistFileParses = (name) => `(() => {
+  const f = window.__mock.gist && window.__mock.gist.files[${JSON.stringify(name)}]
+  if (!f) return 'missing'
+  try { const o = JSON.parse(f.content); return o && o.app === 'pantry' ? 'ok' : 'wrong-app' } catch { return 'invalid-json' }
+})()`
+const mockHasRawAttempt = `JSON.stringify(window.__mock.log.some(l => l.includes('gist.githubusercontent.com')))`
+
+// Gist fixtures, injected in-page.
+// A truncated legacy gist: exactly what GitHub returns for a file over the
+// 921,600-byte API cap — content cut short, truncated:true, full content
+// only reachable via raw_url (anonymous-only from the browser).
+const setTruncatedGist = `
+  window.__mock.gist = { id: 'legacy1234567890abcdef1234567890', files: {
+    'pantry-sync.json': { filename: 'pantry-sync.json',
+      content: '{"app":"pantry","v":1,"data":{"items":[{"id":"gone","updatedAt":1',
+      truncated: true, raw_url: 'https://gist.githubusercontent.com/raw/pantry-sync.json' },
+  } }
+`
+// A small valid state delivered as three chunk files (this app's chunk
+// layout), to prove reassembly + stale-chunk deletion.
+const setSmallChunkedGist = `
+  const state = { app: 'pantry', v: 1, at: Date.now(), data: { items: [
+    { id: 'remote-small-1', name: 'Remote Small Item', zoneId: 'pantry', catalogId: null,
+      qty: 2, unit: 'pcs', iconId: 'box', tint: '', updatedAt: Date.now() },
+  ] } }
+  const text = JSON.stringify(state)
+  const a = Math.floor(text.length / 3), b = Math.floor((2 * text.length) / 3)
+  const f = (name, content) => ({ filename: name, content, truncated: false, raw_url: '' })
+  window.__mock.gist = { id: 'small1234567890abcdef1234567890', files: {
+    'pantry-sync.000.json': f('pantry-sync.000.json', text.slice(0, a)),
+    'pantry-sync.001.json': f('pantry-sync.001.json', text.slice(a, b)),
+    'pantry-sync.002.json': f('pantry-sync.002.json', text.slice(b)),
+  } }
+`
+// Valid state reachable via the anonymous raw_url (the public-gist case).
+const setRawFullState = `
+  window.__mock.rawFull = JSON.stringify({ app: 'pantry', v: 1, at: Date.now(), data: { items: [
+    { id: 'remote-item-x', name: 'Remote Only Item', zoneId: 'pantry', catalogId: null,
+      qty: 1, unit: 'pcs', iconId: 'box', tint: '', updatedAt: Date.now() + 1000000000 },
+  ] } })
+`
+
 async function waitSyncIdle(client, timeoutMs = 30000) {
   const t0 = Date.now()
   while (Date.now() - t0 < timeoutMs) {
@@ -170,6 +375,25 @@ async function waitSyncIdle(client, timeoutMs = 30000) {
 async function runSyncScenario(client, mode, needle) {
   await client.evalJs(dismissToasts)
   await client.evalJs(`window.__mock.mode = ${JSON.stringify(mode)}; window.__mock.log = []; 'ok'`)
+  await waitSyncIdle(client)
+  const clickRes = await client.evalJs(clickButton('Sync now'))
+  if (clickRes !== 'clicked') return { ok: false, why: 'click: ' + clickRes }
+  const t0 = Date.now()
+  while (Date.now() - t0 < 25000) {
+    const text = await client.evalJs(bodyText)
+    if (text.includes(needle)) return { ok: true, text }
+    await sleep(300)
+  }
+  return { ok: false, why: 'toast never appeared', text: await client.evalJs(bodyText) }
+}
+
+// Scenario runner for the chunking/recovery tests: setupJs configures the
+// mock (mode, gist fixture, raw_url content, resets log/writes); then sync
+// runs and the needle text is awaited.
+async function runMockScenario(client, setupJs, needle) {
+  await client.evalJs(dismissToasts)
+  const setupRes = await client.evalJs(`(() => { ${setupJs} return 'ok' })()`)
+  if (setupRes !== 'ok') return { ok: false, why: 'setup: ' + setupRes }
   await waitSyncIdle(client)
   const clickRes = await client.evalJs(clickButton('Sync now'))
   if (clickRes !== 'clicked') return { ok: false, why: 'click: ' + clickRes }
@@ -267,6 +491,160 @@ try {
     }
     record('5. "Check token" button: 401 → rejected; 200 → "Token OK — account"',
       ok1 && ok2, ok1 && ok2 ? 'both states verified' : `invalid=${ok1}, valid=${ok2}`)
+  }
+
+  /* 7. Chunked push + chunked pull: a payload over GitHub's 921,600-byte
+     single-file cap is split into chunk files, each well under the cap —
+     the old code wrote one oversized file that GitHub silently truncated,
+     so every device's pull threw on truncated JSON and sync failed forever
+     (the reported cross-device sync bug). */
+  {
+    await client.evalJs(setGistId(''))
+    await client.evalJs(dismissToasts)
+    await client.evalJs(`(() => { const m = window.__mock; m.mode = 'chunk'; m.log = []; m.writes = []; m.gist = null; m.rawFull = null; return 'ok' })()`)
+    const seeded = await client.evalJsAsync(seedBigItems(45, 32768))
+    await waitSyncIdle(client)
+    const click1 = await client.evalJs(clickButton('Sync now'))
+    let r1 = { ok: false, why: 'click: ' + click1 }
+    if (click1 === 'clicked') {
+      const t0 = Date.now()
+      let lastText = ''
+      while (Date.now() - t0 < 25000) {
+        lastText = await client.evalJs(bodyText)
+        if (lastText.includes(seeded + ' items')) { r1 = { ok: true, text: lastText }; break }
+        await sleep(300)
+      }
+      if (!r1.ok) r1.why = 'toast never appeared; last body: ' + lastText.replace(/\s+/g, ' ').slice(0, 160)
+    }
+    const chunkRe = /^pantry-sync\.\d{3,}\.json$/
+    const names1 = JSON.parse((await client.evalJs(mockGistNames)) || 'null')
+    const allChunks1 = Array.isArray(names1) && names1.length >= 2 && names1.every((n) => chunkRe.test(n))
+    const maxBytes = await client.evalJs(mockGistMaxBytes)
+    // Second sync: pull the chunked gist back, re-merge, re-push.
+    await client.evalJs(dismissToasts)
+    await client.evalJs(`window.__mock.writes = []; window.__mock.log = []; 'ok'`)
+    await waitSyncIdle(client)
+    const click2 = await client.evalJs(clickButton('Sync now'))
+    let r2 = { ok: false, why: 'click: ' + click2 }
+    if (click2 === 'clicked') {
+      const t0 = Date.now()
+      let lastText = ''
+      while (Date.now() - t0 < 25000) {
+        lastText = await client.evalJs(bodyText)
+        if (lastText.includes('Synced ✓')) { r2 = { ok: true, text: lastText }; break }
+        await sleep(300)
+      }
+      if (!r2.ok) r2.why = 'toast never appeared; last body: ' + lastText.replace(/\s+/g, ' ').slice(0, 160)
+    }
+    const writes2 = JSON.parse((await client.evalJs(mockWritesMeta)) || '[]')
+    const didPatch = writes2.some((w) => w.method === 'PATCH')
+    const names2 = JSON.parse((await client.evalJs(mockGistNames)) || 'null')
+    const allChunks2 = Array.isArray(names2) && names2.every((n) => chunkRe.test(n))
+    const countAfter = await client.evalJsAsync(countItems)
+    const pass = r1.ok && r2.ok && allChunks1 && maxBytes > 0 && maxBytes <= 819200 && didPatch && allChunks2 && countAfter === seeded
+    record('7. large payload → chunk files ≤800 KB each; chunked pull+merge+re-push',
+      pass,
+      pass ? `chunks=${names1.length}; max=${maxBytes}B; count=${countAfter}` :
+      `r1=${r1.ok}(${r1.why}); r2=${r2.ok}(${r2.why}); chunks1=${JSON.stringify(names1)}; max=${maxBytes}; patch=${didPatch}; count=${countAfter}`)
+  }
+
+  /* 8. Chunked pull + stale-chunk deletion: a gist holding three chunk files
+     is reassembled and merged; the push replaces them with a single small
+     file and deletes the stale chunks in the same atomic revision. */
+  {
+    await client.evalJsAsync(clearItems)
+    const r = await runMockScenario(client, `
+      window.__mock.mode = 'chunk'
+      window.__mock.log = []
+      window.__mock.writes = []
+      ${setSmallChunkedGist}
+    `, 'Synced ✓')
+    const names = JSON.parse((await client.evalJs(mockGistNames)) || 'null')
+    const writes = JSON.parse((await client.evalJs(mockWritesMeta)) || '[]')
+    const last = writes[writes.length - 1]
+    const nullsOk = !!last && last.method === 'PATCH' &&
+      ['pantry-sync.000.json', 'pantry-sync.001.json', 'pantry-sync.002.json'].every((n) => last.nulls.includes(n))
+    const remoteMerged = (await client.evalJsAsync(getItemName('remote-small-1'))) === 'Remote Small Item'
+    const pass = r.ok && Array.isArray(names) && names.length === 1 && names[0] === 'pantry-sync.json' && nullsOk && remoteMerged
+    record('8. chunked gist reassembled + merged; push replaces chunks with one file (stale chunks deleted)',
+      pass,
+      pass ? 'reassembly + merge + null-delete verified' :
+      `r=${r.ok}(${r.why}); names=${JSON.stringify(names)}; nulls=${JSON.stringify(last && last.nulls)}; merged=${remoteMerged}`)
+  }
+
+  /* 9. Guarded recovery of a legacy truncated gist (over GitHub's 900 KiB
+     API read cap, unreadable by every device): this device's data is re-pushed
+     as a valid file and the stale truncated file is replaced — instead of the
+     old "sync failed" loop that stranded the household. */
+  {
+    await client.evalJs(setGistId('legacy1234567890abcdef1234567890'))
+    const r = await runMockScenario(client, `
+      window.__mock.mode = 'trunc'
+      window.__mock.log = []
+      window.__mock.writes = []
+      window.__mock.rawFull = null
+      ${setTruncatedGist}
+    `, 're-pushed to it')
+    const names = JSON.parse((await client.evalJs(mockGistNames)) || 'null')
+    const writes = JSON.parse((await client.evalJs(mockWritesMeta)) || '[]')
+    const last = writes[writes.length - 1]
+    const parses = await client.evalJs(mockGistFileParses('pantry-sync.json'))
+    const rawTried = (await client.evalJs(mockHasRawAttempt)) === 'true'
+    const replaced = Array.isArray(names) && names.length === 1 && names[0] === 'pantry-sync.json' && parses === 'ok' &&
+      !!last && last.method === 'PATCH' && last.nulls.length === 0
+    const pass = r.ok && replaced && rawTried
+    record('9. truncated legacy gist → raw_url attempted, device data re-pushed, stale file replaced',
+      pass,
+      pass ? 'recovery verified' :
+      `r=${r.ok}(${r.why}); names=${JSON.stringify(names)}; parses=${parses}; raw=${rawTried}; last=${JSON.stringify(last && last.method)}`)
+  }
+
+  /* 10. Truncated legacy gist where the anonymous raw_url read succeeds
+      (public gist): the full remote state is recovered and merged normally —
+      no recovery warning, no data loss. */
+  {
+    const r = await runMockScenario(client, `
+      window.__mock.mode = 'truncraw'
+      window.__mock.log = []
+      window.__mock.writes = []
+      ${setTruncatedGist}
+      ${setRawFullState}
+    `, 'Synced ✓')
+    const remoteMerged = (await client.evalJsAsync(getItemName('remote-item-x'))) === 'Remote Only Item'
+    const parses = await client.evalJs(mockGistFileParses('pantry-sync.json'))
+    const writes = JSON.parse((await client.evalJs(mockWritesMeta)) || '[]')
+    const last = writes[writes.length - 1]
+    const noRecoveryWarn = !r.text.includes('re-pushed')
+    const rawTried = (await client.evalJs(mockHasRawAttempt)) === 'true'
+    const pass = r.ok && noRecoveryWarn && remoteMerged && parses === 'ok' && rawTried &&
+      !!last && last.method === 'PATCH' && last.nulls.length === 0
+    record('10. truncated gist + readable raw_url → full remote recovered and merged normally',
+      pass,
+      pass ? 'merge + clean push verified' :
+      `r=${r.ok}(${r.why}); merged=${remoteMerged}; parses=${parses}; raw=${rawTried}; warn=${!noRecoveryWarn}`)
+  }
+
+  /* 11. Corrupt remote content (neither valid JSON nor a valid state):
+      hard error, and NO push — a device that cannot read the remote must
+      never overwrite it. */
+  {
+    const r = await runMockScenario(client, `
+      window.__mock.mode = 'corrupt'
+      window.__mock.log = []
+      window.__mock.writes = []
+      window.__mock.rawFull = null
+      window.__mock.gist = { id: 'corrupt1234567890abcdef1234567890', files: {
+        'pantry-sync.json': { filename: 'pantry-sync.json', content: '{ this is not valid json at all',
+          truncated: false, raw_url: 'https://gist.githubusercontent.com/raw/pantry-sync.json' },
+      } }
+    `, 'is corrupt')
+    const writes = JSON.parse((await client.evalJs(mockWritesMeta)) || '[]')
+    const rawTried = (await client.evalJs(mockHasRawAttempt)) === 'true'
+    const localIntact = (await client.evalJsAsync(getItemName('remote-item-x'))) === 'Remote Only Item'
+    const pass = r.ok && writes.length === 0 && !rawTried && localIntact
+    record('11. corrupt remote content → hard error, no push, local data untouched',
+      pass,
+      pass ? 'guard verified' : `r=${r.ok}(${r.why}); writes=${writes.length}; raw=${rawTried}; intact=${localIntact}`)
   }
 } catch (e) {
   record('harness', false, e.message)
