@@ -3,7 +3,42 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-26 (latest) — Gist sync fixed for large households (900 KiB truncation)
+## 2026-12-26 (latest) — Shopping list sync: merge both Gist layouts
+
+User report: "my shopping list on my phone is still not syncing to my
+computer web browser." Two causes, one user-visible symptom:
+
+1. **Stale bundle on one device.** A device still running the pre-chunking
+   bundle picks the *first* Gist file when `pantry-sync.json` is absent,
+   JSON.parses a chunk fragment, and sync fails permanently — the PWA keeps
+   the old shell until it is closed and reopened (or hard-refreshed).
+2. **Mixed-layout Gist bug in the current code.** When a Gist held *both*
+   chunk files and a legacy `pantry-sync.json` — what a household with mixed
+   app versions looks like, since an older build can only write the single
+   file — `readRemoteState` returned early on the chunk path and never read
+   the legacy file; the next push then deleted it, silently losing the older
+   device's records.
+
+- **Fix** (`48e3edb`): `readRemoteState` now collects *every* readable
+  payload (reassembled chunks + the legacy single file) and `syncNow` folds
+  them into the local state via a new `mergeStates` helper — per-record
+  last-write-wins plus the tombstone union — so no layout is ever dropped.
+  The corrupt-content and truncation guards only fire when nothing readable
+  exists, so a healthy legacy file sitting next to chunks no longer poisons
+  the pull.
+- **Verification**: `scripts/verify-sync-errors.mjs` extended to **13/13** —
+  scenario 12 proves the user's exact symptom is fixed (shopping rows seeded
+  in the `ensureShoppingEntry` shape survive push → wipe → pull → merge →
+  apply and come back visible through the same `createdAt` index the
+  ShoppingList queries); scenario 13 proves a mixed-layout Gist merges both
+  sides and converges to one file, deleting the stale chunks in the same
+  PATCH.
+- Live bundle verified: `index-BVzWR9xt.js` (hash change + markers
+  `truncatedLegacy` and `.remotes` present; previous `index-xNx3AUO5.js`
+  now 404). Both devices must reload the PWA (close/reopen or hard-refresh)
+  to pick up the new bundle.
+
+## 2026-12-26 — Gist sync fixed for large households (900 KiB truncation)
 
 User report: "the GitHub Gist sync token doesn't save my data and sync it
 across my devices as it should be." The token was never the problem — it is
