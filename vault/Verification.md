@@ -8,8 +8,8 @@ the demo seed runs). Chrome:
 |---|---|---|
 | `scripts/verify-dom.mjs <urls…>` | 9222 | Renders routes, reports console errors/exceptions |
 | `scripts/verify-interactions.mjs` | 9223 | 28 interaction tests: receipt flow, 3-zone assertions, nested-modal Escape, barcode-only identify, zone/status filters, imperial display, quick-pick typos, clear-data flow, shopping resilience to corrupt rows |
-| `scripts/verify-wipe.mjs` | 9230 | 13 checks: full local wipe, re-seed, multi-tab delete guard |
-| `scripts/verify-sync-errors.mjs` | 9247 | 6 checks: Gist error paths (bad token, missing/stale gist id, token check) against a mock GitHub |
+| `scripts/verify-wipe.mjs` | 9230 | 14 checks: full local wipe, re-seed, multi-tab delete guard |
+| `scripts/verify-sync-errors.mjs` | 9247 | 15 checks: Gist error paths (bad/fine-grained token, missing/stale gist id, chunking + truncation recovery, mixed-layout merge, wire-level auth integrity) against a mock GitHub |
 | `scripts/unit-shopping-repair.mjs` | — | Node-only unit checks for `shoppingRepair.js` (no Chrome) |
 | `scripts/shot.mjs <url> <out.png> [w] [h]` | 9226 | Screenshot of a route |
 | `scripts/shot-features.mjs` | 9227 | Staged feature screenshots into `docs-shots/` |
@@ -21,8 +21,8 @@ npm run build                                   # must pass
 npm run preview -- --port 4173 --strictPort     # run in background
 node scripts/verify-dom.mjs "http://localhost:4173/#/" "http://localhost:4173/#/inventory" "http://localhost:4173/#/shopping" "http://localhost:4173/#/catalog" "http://localhost:4173/#/assistant" "http://localhost:4173/#/settings"
 node scripts/verify-interactions.mjs            # exit 0 = all pass
-node scripts/verify-wipe.mjs                    # 13/13
-node scripts/verify-sync-errors.mjs             # 6/6
+node scripts/verify-wipe.mjs                    # 14/14
+node scripts/verify-sync-errors.mjs             # 15/15
 node scripts/unit-shopping-repair.mjs           # all pass
 ```
 

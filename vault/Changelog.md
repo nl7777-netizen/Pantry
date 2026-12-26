@@ -3,7 +3,39 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-26 (latest) — Shopping list sync: merge both Gist layouts
+## 2026-12-26 (latest) — Token errors: fine-grained pre-flight + 401 fingerprint
+
+User report (both devices, every sync): "Sync failed: GitHub rejected this
+token — it is invalid, expired, or revoked." The whole token path was
+audited end-to-end (trim → Dexie → settings → Bearer header → every 401
+call site) and is provably clean: the app sends exactly what was pasted,
+so the 401 was real — but the message could not tell the user *which*
+failure they were in. GitHub's token page defaults to **fine-grained**
+tokens, which cannot use Gists at all; pasting one looked identical to an
+expired classic token, so users regenerated classic tokens in circles.
+
+- **Fix** (`613e389`):
+  - `github_pat_` tokens are now rejected **client-side before any network
+    call** (`verifyToken` + `syncNow`) with an exact message — fine-grained
+    tokens cannot use Gist sync; no more burning API calls on a doomed
+    check, no more "invalid token" confusion.
+  - Genuine 401s now carry a **wire fingerprint** of what was actually
+    sent — prefix + length only, never the body: a classic token starts
+    `ghp_` and is 40 chars, so an incomplete paste (GitHub shows a token
+    only once, right after generating it) is immediately visible instead
+    of looking like a GitHub outage.
+- **Verification**: harness extended to **15/15** — scenario 14 proves the
+  fine-grained pre-flight fires on both Sync and Check-token with **zero**
+  api.github.com calls; scenario 15 proves wire-level integrity: every
+  request of a successful sync carries `Bearer <stored token>` verbatim
+  (n=2, exact match on /user and the gist write). Full suite re-run per
+  the standing rule: dom clean, wipe 14/14, interactions clean, unit pass.
+- Live bundle verified: `index-B6Uimgqu.js` (markers `fine-grained GitHub
+  token` and `classic token starts` present; previous `index-BVzWR9xt.js`
+  replaced; earlier markers `truncatedLegacy`/`.remotes` intact). Devices
+  pick it up on the next PWA reload (close/reopen or hard-refresh).
+
+## 2026-12-26 — Shopping list sync: merge both Gist layouts
 
 User report: "my shopping list on my phone is still not syncing to my
 computer web browser." Two causes, one user-visible symptom:
