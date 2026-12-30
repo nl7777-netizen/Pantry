@@ -3,7 +3,37 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-26 (latest) — Token errors: fine-grained pre-flight + 401 fingerprint
+## 2026-12-30 (latest) — Auto-sync: background household sync
+
+User question: "does it auto sync? or do I have to manually do it every
+time." It was 100% manual — the only trigger was the **Sync now** button
+(`syncNow` had exactly one call site). A device edited offline never
+converged until someone pressed the button on *every* device, which is very
+likely why sync "felt broken" even with a perfect token.
+
+- **Feature** (`aead3ce`): new `src/services/sync/autoSync.js` (`useAutoSync`)
+  runs the same pull → merge → push in the background:
+  - **Triggers:** ~2 s after launch, on `visibilitychange → visible` (phone
+    wake / app switch / tab return), and a 15-min sweep while open + visible.
+  - **Guards:** only on a fully configured device (token **and** shared gist
+    ID — it never auto-creates a gist, which would silently fork the
+    household onto a second gist); honors the new `settings.sync.autoSync`
+    toggle (default on); one sync at a time; min 90 s between runs; error
+    toasts throttled to once per 5 min.
+  - **Feedback:** success is silent (refreshes the live "Last synced" label);
+    errors toast `Auto-sync failed: …`.
+- **Settings UI:** new **Auto-sync** toggle; "Last synced" now reads the live
+  settings row so a background sync updates it; setup blurb notes sync is
+  automatic after the first manual sync. First device still creates the gist
+  once via **Sync now**; other devices paste the same token + Gist ID.
+- **Verification:** full suite re-run per the standing rule — sync **15/15**
+  (the launch auto-sync is gated off on the harness's empty settings, so the
+  mock-GitHub log stays deterministic), wipe **14/14**, dom/interactions
+  clean, unit pass. Live bundle verified: `index-CV4EgJMH.js` (markers
+  `Auto-sync failed` / `Auto-sync` present; prior token-diagnostic markers
+  intact). Devices pick it up on the next PWA reload.
+
+## 2026-12-26 — Token errors: fine-grained pre-flight + 401 fingerprint
 
 User report (both devices, every sync): "Sync failed: GitHub rejected this
 token — it is invalid, expired, or revoked." The whole token path was
