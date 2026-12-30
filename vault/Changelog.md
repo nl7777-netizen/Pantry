@@ -3,7 +3,51 @@
 Dated log of AI session work, newest first. Append a short entry at the end
 of every significant session and commit it.
 
-## 2026-12-30 (latest) — Auto-sync: background household sync
+## 2026-12-30 (latest) — Human-journey testing: 105 checks + UX fixes
+
+Full walkthrough of the app *as a human user* — scripted CDP journey
+(`.dsh-debug/journey.mjs`, now **105 checks**) across desktop 1280×900 and
+mobile 390×844: first launch, manual add, quick-pick, long names, expiry
+filter, search, zone chips, +/− toasts with Undo, shopping add/check/restock/
+clear/undo, batch restock, receipt flow, cook ideas, settings (units, sync,
+auto-sync toggle, data), plus edge cases (empty name, negative qty, rapid
+taps, Escape). 18 screenshots reviewed by eye. **105/105 pass, zero console
+exceptions.**
+
+- **Harness fixes (test-side, not app bugs):** per-toast Undo rewinds one
+  step, so the *oldest* toast holds the original value; shopping rows are
+  plain divs inside zone-grouped cards (selector scoped via the row's own
+  text); `restockPurchased()` *deletes* checked rows, so Butter is re-checked
+  after restock; settings tabs reset on remount, so the harness re-navigates
+  before clicking Metric.
+- **App findings → fixes** (`df293a3`):
+  - **Zone-default inconsistency:** the item form and receipt flow defaulted
+    new entries to `zones[0]` (**Fridge**), while batch restock, every db.js
+    migration and the repair paths fall back to `pantry`. Shelf-stable goods
+    were landing in the fridge by default. Now pantry-first everywhere; an
+    explicit zone still wins.
+  - **Mobile shopping add-bar:** the name input was squeezed to ~28% width
+    next to qty/unit/zone/+ on phones. It now takes a full row on small
+    screens and shares one compact row from `sm` up.
+  - **Imperial quantity polish:** `fmtQty` printed raw conversion decimals
+    ("25.36 fl oz", "8.45 cup"). Imperial values now round to one decimal
+    (two decimals kept below a full unit, so 1 g shows "0.04 oz"), and
+    `cup` pluralizes to `cups`. Metric output untouched.
+- **Auto-sync behaviour harness** (`.dsh-debug/autosync.mjs`, **12/12**):
+  `aead3ce` verified end-to-end against a stubbed api.github.com — launch
+  trigger is a no-op without a token; a token without a gist ID never syncs
+  (no silent gist fork); the focus trigger runs one full sync
+  (GET /user → GET /gists/<id> → PATCH, **never POST**); `lastSyncAt` is
+  recorded; no error toast on a good sync; every request carries the stored
+  token verbatim; rapid re-triggers are throttled (MIN_GAP 90 s); a real
+  reload with the toggle off blocks the launch trigger; re-enabling restores
+  syncs; token + gist ID survive every `setSettings` deep-merge write.
+- **Verification:** full suite green per the standing rule — wipe **14/14**,
+  sync-errors **15/15**, dom/interactions clean, unit pass. Live bundle
+  verified: `index-Oi3hF73I.js` (markers `cups` / `sm:flex-1` present;
+  `Auto-sync failed` intact; prior bundle no longer served).
+
+## 2026-12-30 — Auto-sync: background household sync
 
 User question: "does it auto sync? or do I have to manually do it every
 time." It was 100% manual — the only trigger was the **Sync now** button
