@@ -150,7 +150,7 @@ export const DEFAULT_SETTINGS = {
     // per-task primary provider: 'lm' | 'gemini' — the other is the automatic fallback
     routing: { identify: 'gemini', recipes: 'gemini', receipt: 'gemini' },
   },
-  sync: { gistId: '', token: '', lastSyncAt: 0 },
+  sync: { gistId: '', token: '', lastSyncAt: 0, autoSync: true },
   assistant: { dietary: '', maxTime: 0 },
 }
 

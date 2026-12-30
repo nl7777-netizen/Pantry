@@ -407,7 +407,9 @@ function SyncHubForm({ s }) {
     }
   }
 
-  const lastAt = sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString('en-AU') : 'never'
+  // Read from the live settings row (not the local edit state) so a background
+  // auto-sync refreshes this label the moment its result lands.
+  const lastAt = s.sync?.lastSyncAt ? new Date(s.sync.lastSyncAt).toLocaleString('en-AU') : 'never'
 
   return (
     <div className="space-y-4">
@@ -458,12 +460,25 @@ function SyncHubForm({ s }) {
           <button className="btn-soft text-xs" onClick={save}>Save token</button>
           <span className="text-[11px] text-ink/45 ml-auto">Last synced: {lastAt}</span>
         </div>
+        <label className="flex items-start gap-2 text-[11px] leading-snug text-ink/60 cursor-pointer">
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-ink"
+            checked={s.sync.autoSync !== false}
+            onChange={(e) => setSettings({ sync: { autoSync: e.target.checked } })}
+          />
+          <span>
+            <b>Auto-sync</b> — pulls &amp; merges automatically when you open the app and
+            whenever you return to it. <span className="text-ink/35">(active once a token + Gist ID are set; the button above still works anytime)</span>
+          </span>
+        </label>
         <div className="rounded-xl bg-creamdark/50 p-3 text-[11px] leading-relaxed text-ink/60">
           <b>Setup:</b> GitHub → Settings → Developer settings → Personal access tokens → <b>Tokens (classic)</b> → <b>Generate
           new token (classic)</b>, tick only <b>gist</b> — fine-grained tokens do <b>not</b> support Gist sync. Use <b>Check
           token</b> to verify before syncing. Create the gist once on the first device (Sync now), copy the Gist ID shown here, then
           enter the same token + Gist ID on every additional device — 3rd, 4th, as many as you like — and hit Sync now. Merges use
-          per-item timestamps (newer wins); deletions propagate for 30 days.
+          per-item timestamps (newer wins); deletions propagate for 30 days. After the first sync each device keeps itself current
+          automatically — see <b>Auto-sync</b> above.
         </div>
       </section>
 
