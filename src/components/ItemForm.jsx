@@ -33,7 +33,10 @@ export default function ItemForm({ item, zones = [], settings, onSaved, onClose 
     thumb: item?.thumb || null,
     qty: item?.qty ?? 1,
     unit: item?.unit || 'pcs',
-    zoneId: item?.zoneId || zones[0]?.id || 'pantry',
+    // New items land in the Pantry by default — the same fallback as batch
+    // restock, receipts and every migration in db.js. zones[0] is the Fridge,
+    // which is the wrong home for the average shelf-stable item.
+    zoneId: item?.zoneId || zones.find((z) => z.id === 'pantry')?.id || zones[0]?.id || 'pantry',
     purchaseDate: item?.purchaseDate || todayStr(0),
     expiryDate: item?.expiryDate || '',
     opened: item?.opened || false,

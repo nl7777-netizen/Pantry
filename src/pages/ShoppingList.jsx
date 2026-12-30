@@ -265,8 +265,10 @@ export default function ShoppingList() {
           the pantry add form uses); Enter picks the highlighted match, Enter
           again (or +) adds it linked to that product. */}
       <div className="card p-3">
-        <div className="flex gap-2 items-center">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap gap-2 items-center">
+          {/* Full-width name field on phones (typing the item is the main
+              action here); one compact row from sm up. */}
+          <div className="relative w-full sm:w-auto sm:flex-1">
             <input
               className="field"
               placeholder="Add to list… e.g. milk"

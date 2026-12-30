@@ -31,7 +31,15 @@ function convertQty(qty, unitId, mode = 'metric') {
 export const roundQty = (n) => Math.max(0, Math.round((Number(n) || 0) * 100) / 100)
 
 export function fmtQty(qty, unitId, mode = 'metric') {
-  const v = convertQty(qty, unitId, mode)
-  const num = Number.isInteger(v) ? v : Math.round(v * 100) / 100
-  return `${num} ${unitLabel(unitId, mode)}`
+  let v = convertQty(qty, unitId, mode)
+  const u = UNITS.find((x) => x.id === unitId) || UNITS[0]
+  // Imperial conversions invent long decimals ("25.36 fl oz"); one decimal
+  // reads better on a shelf label. Fractions of a unit keep two decimals so
+  // a 1 g spice still shows "0.04 oz" instead of "0 oz".
+  if (mode === 'imperial' && u.factor !== 1) {
+    v = Math.abs(v) < 1 ? Math.round(v * 100) / 100 : Math.round(v * 10) / 10
+  }
+  let label = unitLabel(unitId, mode)
+  if (mode === 'imperial' && label === 'cup' && v !== 1) label = 'cups'
+  return `${v} ${label}`
 }

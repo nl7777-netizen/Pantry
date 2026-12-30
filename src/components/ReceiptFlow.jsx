@@ -39,7 +39,9 @@ export default function ReceiptFlow({ zones = [], settings, onDone, onClose }) {
   const [total, setTotal] = useState(0)
   const [lines, setLines] = useState([])
   const [source, setSource] = useState('')
-  const [zone, setZone] = useState(zones[0]?.id || 'pantry')
+  // Pantry first — same default as batch restock and the item form; zones[0]
+  // is the Fridge, which is the wrong home for most shelf-stable lines.
+  const [zone, setZone] = useState(zones.find((z) => z.id === 'pantry')?.id || zones[0]?.id || 'pantry')
   const [busy, setBusy] = useState(false)
 
   const hasAi = providerOrder(settings, 'receipt').length > 0
